@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace PkgSweep.Cli;
+namespace PkgSweep.Core;
 
 public static partial class ByteSize
 {

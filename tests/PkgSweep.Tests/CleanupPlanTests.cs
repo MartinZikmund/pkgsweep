@@ -3,6 +3,7 @@ using PkgSweep.Core;
 using PkgSweep.Core.Npm;
 using PkgSweep.Core.NuGet;
 using PkgSweep.Core.Projects;
+using PkgSweep.Tests.NuGet;
 
 namespace PkgSweep.Tests;
 
@@ -38,6 +39,42 @@ public sealed class CleanupPlanTests
 
         Assert.IsEmpty(Names(plan.LimitTo(30)));
         Assert.HasCount(1, Names(plan.LimitTo(31)));
+    }
+
+    [TestMethod]
+    public void Execute_DeletesFromEveryCache_AndReportsTheFreedSpace()
+    {
+        using TempFolder root = new();
+        var packages = Path.Combine(root.Path, "packages");
+        PackageFiles.Write(packages, "moq", "1.0.0");
+        var http = Directory.CreateDirectory(Path.Combine(root.Path, "http")).FullName;
+        var npm = Directory.CreateDirectory(Path.Combine(root.Path, "npm")).FullName;
+        CleanupPlan plan = new(
+            new(
+                [new(packages, 1, 0, [.. GlobalPackagesFolder.Scan(packages).Select(p => new RemovablePackage(p, 1, RemovalReason.NotNeeded))], 0)],
+                [new(http, [WriteFile(http, "list.json", 300)])],
+                KnowsProjects: true),
+            [new(npm, true, [WriteFile(npm, "download", 5000)], [], 0, 0)]);
+        var reported = 0L;
+
+        var result = plan.Execute(bytes => Interlocked.Add(ref reported, bytes));
+
+        Assert.IsFalse(Directory.Exists(Path.Combine(packages, "moq")));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(http));
+        Assert.IsEmpty(Directory.GetFileSystemEntries(npm));
+        Assert.AreEqual(1, result.Packages.Single().Removed);
+        Assert.AreEqual(new CacheResult(http, 300, 0), result.HttpCaches.Single());
+        Assert.AreEqual(new CacheResult(npm, 5000, 0), result.Npm.Single());
+        Assert.AreEqual(result.Packages.Single().FreedBytes + 5300, result.FreedBytes);
+        Assert.AreEqual(result.FreedBytes, reported);
+        Assert.AreEqual(0, result.SkippedItems);
+    }
+
+    private static CachedFile WriteFile(string folder, string name, int size)
+    {
+        var path = Path.Combine(folder, name);
+        System.IO.File.WriteAllBytes(path, new byte[size]);
+        return new(path, size, System.IO.File.GetLastWriteTimeUtc(path));
     }
 
     private static string[] Names(CleanupPlan plan) =>

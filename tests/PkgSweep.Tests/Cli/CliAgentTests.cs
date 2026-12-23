@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PkgSweep.Cli;
+using PkgSweep.Core;
 using PkgSweep.Tests.Npm;
 using PkgSweep.Tests.NuGet;
 

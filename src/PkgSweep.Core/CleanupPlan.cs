@@ -8,6 +8,16 @@ public sealed record CleanupPlan(NuGetPlan NuGet, IReadOnlyList<NpmPlan> Npm)
 {
     public long RemovableBytes => NuGet.RemovableBytes + Npm.Sum(n => n.RemovableBytes);
 
+    /// <summary>Deletes everything in the plan. Take the <see cref="CleanupLock"/> first.</summary>
+    /// <param name="onFreed">Called from several threads with the size of each deleted item.</param>
+    /// <param name="cancellationToken">Stops the cleanup early and returns what it did until then.</param>
+    public CleanupResult Execute(Action<long>? onFreed = null, CancellationToken cancellationToken = default) => new(
+        [.. NuGet.Packages.Select(p => PackageRemover.Remove(p.Folder, p.Removable.Select(r => r.Package), onFreed, cancellationToken))],
+        [.. NuGet.HttpCaches.Select(c => ToResult(c.Folder, FileRemover.Remove(c.Folder, c.Stale, onFreed, cancellationToken)))],
+        [.. Npm.Select(n => ToResult(n.Folder, n.Remove(onFreed, cancellationToken)))]);
+
+    private static CacheResult ToResult(string folder, (long FreedBytes, int Skipped) result) => new(folder, result.FreedBytes, result.Skipped);
+
     /// <summary>
     /// Keeps only as much as needed to free the given number of bytes. Downloads go first because losing them costs the least,
     /// then the packages and tools that weren't used for the longest time. Protected packages go last because they may be gone for good.

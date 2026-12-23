@@ -6,10 +6,13 @@ public sealed record ProjectUpdate(ProjectList List, IReadOnlyList<string> Unava
 /// <summary>Keeps the list of projects up to date without searching every root each time.</summary>
 public static class ProjectCatalog
 {
+    public static bool NeedsSearch(ProjectList list, DateTimeOffset now, TimeSpan searchAfter) =>
+        list.Roots.Count > 0 && (list.LastSearch is not { } last || now - last >= searchAfter);
+
     public static ProjectUpdate Update(ProjectList list, DateTimeOffset now, TimeSpan searchAfter, CancellationToken cancellationToken = default)
     {
         var unavailable = list.Roots.Where(root => !Directory.Exists(root)).ToList();
-        var search = list.Roots.Count > 0 && (list.LastSearch is not { } last || now - last >= searchAfter);
+        var search = NeedsSearch(list, now, searchAfter);
 
         var lastKnown = list.Projects.ToLookup(p => unavailable.Any(root => FilePaths.IsInside(p.ObjFolder, root)));
         IReadOnlyList<string> folders = search

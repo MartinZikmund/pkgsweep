@@ -15,17 +15,26 @@ internal sealed class Trash(string root, DriveGuard guard)
     }
 
     /// <summary>Windows refuses this while any file in the folder is open.</summary>
-    public void Add(string folder) => Directory.Move(folder, Path.Combine(_folder.FullName, Guid.NewGuid().ToString("N")));
+    public DirectoryInfo Add(string folder)
+    {
+        var target = Path.Combine(_folder.FullName, Guid.NewGuid().ToString("N"));
+        Directory.Move(folder, target);
+        return new(target);
+    }
+
+    /// <summary>Returns the freed bytes, or 0 when the drive is too slow. Whatever is left stays for the next run.</summary>
+    public long Delete(DirectoryInfo folder) => guard.WaitUntilResponsive() ? FolderDeleter.Delete(folder) : 0;
 
     /// <summary>Returns the freed bytes and how many folders are left for the next run.</summary>
-    public (long FreedBytes, int Left) Empty()
+    public (long FreedBytes, int Left) Empty(Action<long>? onFreed = null, CancellationToken cancellationToken = default)
     {
         var freed = 0L;
         DiskWork.ForEach(_folder.GetDirectories(), folder =>
         {
-            if (guard.WaitUntilResponsive())
+            if (!cancellationToken.IsCancellationRequested && Delete(folder) is > 0 and var bytes)
             {
-                Interlocked.Add(ref freed, FolderDeleter.Delete(folder));
+                Interlocked.Add(ref freed, bytes);
+                onFreed?.Invoke(bytes);
             }
         });
         var left = _folder.GetDirectories().Length;
