@@ -22,6 +22,7 @@ Package caches grow forever. Most cleanup tools either wipe the whole cache or d
 - **One small native executable** for Windows, macOS and Linux, built with C# and Native AOT.
 
 ```
+pkgsweep roots add ~/dev           # say where your projects are
 pkgsweep status                    # how big each cache is and how much can go
 pkgsweep clean                     # preview what would be deleted, and why
 pkgsweep clean --yes               # delete it

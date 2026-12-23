@@ -1,18 +1,22 @@
 using System.CommandLine;
 using PkgSweep.Core;
 using PkgSweep.Core.NuGet;
+using PkgSweep.Core.Projects;
 
 namespace PkgSweep.Cli;
 
 /// <summary>Everything the commands need from the outside world.</summary>
+/// <param name="SuggestRoots">Finds folders that probably hold the user's projects.</param>
 /// <param name="AskUser">Reads an answer, or null when nobody is there to answer.</param>
 public sealed record CliContext(
     NuGetLocations Locations,
+    ProjectStore Projects,
     TimeProvider Time,
     TextWriter Output,
     TextWriter Error,
     Func<string?>? AskUser,
-    Func<string, bool> AreAccessTimesRecorded);
+    Func<string, bool> AreAccessTimesRecorded,
+    Func<IReadOnlyList<string>> SuggestRoots);
 
 public static class ExitCode
 {
@@ -26,6 +30,8 @@ public static class CliApp
 {
     private const int DefaultDays = 30;
     private const int PreviewLength = 20;
+    private const string HowToAddRoots = "pkgsweep doesn't know your projects, so it keeps the latest versions. Run 'pkgsweep roots add <folder>' to keep what they need instead.";
+    private static readonly TimeSpan SearchInterval = TimeSpan.FromDays(7);
 
     public static int Run(string[] args, CliContext context)
     {
@@ -45,7 +51,7 @@ public static class CliApp
         {
             return parseResult.Invoke(new() { Output = context.Output, Error = context.Error, EnableDefaultExceptionHandler = false });
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             context.Error.WriteLine(e.Message);
             return ExitCode.Failed;
@@ -56,7 +62,7 @@ public static class CliApp
     {
         Option<int> days = new("--days")
         {
-            Description = "Keep packages used in the last N days.",
+            Description = "Count projects and packages as used if that was in the last N days.",
             DefaultValueFactory = _ => DefaultDays,
         };
         days.Validators.Add(result =>
@@ -75,12 +81,159 @@ public static class CliApp
         Command clean = new("clean", "Show what can be deleted, and delete it once confirmed.") { days, yes, all };
         clean.SetAction(result => Clean(context, TimeSpan.FromDays(result.GetValue(days)), result.GetValue(yes), result.GetValue(all)));
 
-        return new("Cleans package caches without deleting packages you still use.") { status, clean };
+        return new("Cleans package caches without deleting packages you still use.") { status, clean, CreateRootsCommand(context) };
+    }
+
+    private static Command CreateRootsCommand(CliContext context)
+    {
+        Argument<string[]> folders = new("folder") { Description = "A folder with your projects, at any depth.", Arity = ArgumentArity.OneOrMore };
+        Command add = new("add", "Search a folder for projects from now on.") { folders };
+        add.SetAction(result => AddRoots(context, result.GetValue(folders)!));
+        Command remove = new("remove", "Stop searching a folder.") { folders };
+        remove.SetAction(result => RemoveRoots(context, result.GetValue(folders)!));
+        Command list = new("list", "Show the folders and how many projects they hold.");
+        list.SetAction(_ => ListRoots(context));
+        Command scan = new("scan", "Search all folders for projects now.");
+        scan.SetAction(_ => ScanRoots(context));
+        return new("roots", "Choose where your projects are, so pkgsweep keeps the packages they need.") { add, remove, list, scan };
+    }
+
+    private static int AddRoots(CliContext context, string[] folders)
+    {
+        if (folders.FirstOrDefault(folder => !Directory.Exists(folder)) is { } missing)
+        {
+            context.Error.WriteLine($"There is no folder {missing}. Nothing was added.");
+            return ExitCode.Failed;
+        }
+
+        context.Projects.Save(folders.Aggregate(context.Projects.Load(), (list, folder) => list.AddRoot(folder)));
+        context.Output.WriteLine("Added. The next cleanup searches for projects first, or run 'pkgsweep roots scan' to do it now.");
+        return ExitCode.Success;
+    }
+
+    private static int RemoveRoots(CliContext context, string[] folders)
+    {
+        var list = context.Projects.Load();
+        foreach (var folder in folders)
+        {
+            if (list.RemoveRoot(folder) is not { } shorter)
+            {
+                context.Error.WriteLine($"{folder} isn't on the list. Nothing was removed.");
+                return ExitCode.Failed;
+            }
+
+            list = shorter;
+        }
+
+        context.Projects.Save(list);
+        context.Output.WriteLine("Removed from the list. The folder itself wasn't touched.");
+        return ExitCode.Success;
+    }
+
+    private static int ListRoots(CliContext context)
+    {
+        var list = context.Projects.Load();
+        if (list.Roots.Count == 0)
+        {
+            context.Output.WriteLine(HowToAddRoots);
+            return ExitCode.Success;
+        }
+
+        foreach (var root in list.Roots)
+        {
+            context.Output.WriteLine(root);
+        }
+
+        context.Output.WriteLine(list.LastSearch is { } last
+            ? $"{list.Projects.Count} projects, last searched {last.ToLocalTime():d}"
+            : "Not searched yet. Run 'pkgsweep roots scan' to do it now.");
+        return ExitCode.Success;
+    }
+
+    private static int ScanRoots(CliContext context)
+    {
+        var projects = UpdateProjects(context, searchAfter: TimeSpan.Zero);
+        var active = projects.Count(p => context.Time.GetUtcNow() - p.LastActive <= TimeSpan.FromDays(DefaultDays));
+        if (context.Projects.Load().Roots.Count > 0)
+        {
+            context.Output.WriteLine($"Found {projects.Count} projects, {active} active in the last {DefaultDays} days.");
+        }
+
+        return ExitCode.Success;
+    }
+
+    /// <summary>Asks where the projects are the first time someone runs a cleanup in a terminal.</summary>
+    private static void OfferRoots(CliContext context)
+    {
+        var list = context.Projects.Load();
+        if (context.AskUser is null || list.Roots.Count > 0 || context.SuggestRoots() is not { Count: > 0 } suggested)
+        {
+            return;
+        }
+
+        context.Output.WriteLine("pkgsweep keeps the packages your projects need. Your projects seem to be in:");
+        foreach (var (index, folder) in suggested.Index())
+        {
+            context.Output.WriteLine($"  {index + 1}  {folder}");
+        }
+
+        context.Output.Write("Search these? [Enter = all, numbers = only those, n = none] ");
+        foreach (var folder in ChooseFolders(context.AskUser(), suggested))
+        {
+            list = list.AddRoot(folder);
+        }
+
+        context.Projects.Save(list);
+    }
+
+    private static IEnumerable<string> ChooseFolders(string? answer, IReadOnlyList<string> folders)
+    {
+        if (answer?.Trim().ToLowerInvariant() is "" or "y" or "yes")
+        {
+            return folders;
+        }
+
+        return (answer ?? "")
+            .Split([' ', ','], StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => int.TryParse(part, out var number) ? number : 0)
+            .Where(number => number >= 1 && number <= folders.Count)
+            .Select(number => folders[number - 1]);
+    }
+
+    /// <summary>Rechecks the known projects, and searches for new ones if the last search is too long ago.</summary>
+    private static IReadOnlyList<ProjectInfo> UpdateProjects(CliContext context, TimeSpan searchAfter)
+    {
+        var list = context.Projects.Load();
+        if (list.Roots.Count == 0)
+        {
+            context.Output.WriteLine(HowToAddRoots);
+            if (context.SuggestRoots() is { Count: > 0 } suggested)
+            {
+                context.Output.WriteLine($"Folders that probably hold projects: {string.Join(", ", suggested)}");
+            }
+
+            return [];
+        }
+
+        var now = context.Time.GetUtcNow();
+        if (list.LastSearch is not { } last || now - last >= searchAfter)
+        {
+            context.Output.WriteLine("Searching for projects. This can take a minute...");
+        }
+
+        var update = ProjectCatalog.Update(list, now, searchAfter);
+        context.Projects.Save(update.List);
+        foreach (var root in update.UnavailableRoots)
+        {
+            context.Output.WriteLine($"{root} isn't available, so pkgsweep uses what it knew about the projects there.");
+        }
+
+        return update.List.Projects;
     }
 
     private static int Status(CliContext context)
     {
-        var plan = CreatePlan(context, TimeSpan.FromDays(DefaultDays));
+        var plan = CreatePlan(context, TimeSpan.FromDays(DefaultDays), SearchInterval);
         foreach (var packages in plan.Packages)
         {
             context.Output.WriteLine($"NuGet packages  {packages.Folder}");
@@ -106,9 +259,13 @@ public static class CliApp
         return ExitCode.Success;
     }
 
-    private static int Clean(CliContext context, TimeSpan keepUsedWithin, bool confirmed, bool showAll)
+    private static int Clean(CliContext context, TimeSpan activeWithin, bool confirmed, bool showAll)
     {
-        var plan = CreatePlan(context, keepUsedWithin);
+        OfferRoots(context);
+
+        // Without access times, only a fresh search protects the packages of new projects.
+        var recorded = context.Locations.GetGlobalPackagesFolders().All(context.AreAccessTimesRecorded);
+        var plan = CreatePlan(context, activeWithin, recorded ? SearchInterval : TimeSpan.Zero);
         if (plan.RemovableBytes == 0)
         {
             context.Output.WriteLine("Nothing to clean.");
@@ -145,8 +302,18 @@ public static class CliApp
                 context.Output.WriteLine($"  {ByteSize.Format(packages.LeftoverBytes)} left over from an interrupted cleanup");
             }
 
-            context.Output.WriteLine($"  {ByteSize.Format(packages.RemovableBytes - packages.LeftoverBytes)} in {packages.Removable.Count} old versions that weren't used recently");
-            foreach (var (package, size) in packages.Removable.Take(maxPackages))
+            foreach (var group in packages.Removable.GroupBy(p => p.Reason).OrderBy(g => g.Key))
+            {
+                var description = (group.Key, plan.KnowsProjects) switch
+                {
+                    (RemovalReason.NotNeeded, _) => "versions no active project needs",
+                    (_, true) => "old versions of packages no project mentions",
+                    _ => "old versions that weren't used recently",
+                };
+                context.Output.WriteLine($"  {ByteSize.Format(group.Sum(p => p.Size))} in {group.Count()} {description}");
+            }
+
+            foreach (var (package, size, _) in packages.Removable.Take(maxPackages))
             {
                 context.Output.WriteLine($"  {ByteSize.Format(size),10}  {package.Id} {package.Version}");
             }
@@ -204,8 +371,17 @@ public static class CliApp
         return skipped > 0 ? ExitCode.Incomplete : ExitCode.Success;
     }
 
-    private static NuGetPlan CreatePlan(CliContext context, TimeSpan keepUsedWithin) =>
-        NuGetPlan.Create(context.Locations, context.Time.GetUtcNow(), keepUsedWithin);
+    private static NuGetPlan CreatePlan(CliContext context, TimeSpan activeWithin, TimeSpan searchAfter)
+    {
+        var projects = UpdateProjects(context, searchAfter);
+        var now = context.Time.GetUtcNow();
+        foreach (var project in projects.Where(p => !p.IsReadable && now - p.LastActive <= activeWithin))
+        {
+            context.Output.WriteLine($"Can't read {project.ObjFolder}, so pkgsweep keeps the latest version of every package to be safe.");
+        }
+
+        return NuGetPlan.Create(context.Locations, projects, now, activeWithin);
+    }
 
     private static void WarnAboutAccessTimes(CliContext context, string folder)
     {

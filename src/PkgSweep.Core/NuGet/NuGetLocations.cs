@@ -67,8 +67,8 @@ public sealed partial class NuGetLocations(Func<string, string?> getEnvironmentV
     [
         .. folders
             .Where(f => !string.IsNullOrWhiteSpace(f) && Directory.Exists(f))
-            .Select(f => Path.TrimEndingDirectorySeparator(Path.GetFullPath(f!)))
-            .DistinctBy(ResolveLink, OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase),
+            .Select(f => FilePaths.Normalize(f!))
+            .DistinctBy(ResolveLink, FilePaths.Comparer),
     ];
 
     private static string ResolveLink(string folder) => Directory.ResolveLinkTarget(folder, returnFinalTarget: true)?.FullName ?? folder;
