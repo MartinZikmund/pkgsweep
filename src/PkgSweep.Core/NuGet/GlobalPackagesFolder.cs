@@ -8,6 +8,8 @@ public static class GlobalPackagesFolder
 {
     private const string MetadataFileName = ".nupkg.metadata";
 
+    private static readonly EnumerationOptions SkipLinks = new() { AttributesToSkip = FileAttributes.ReparsePoint };
+
     public static IReadOnlyList<CachedPackage> Scan(string root, CancellationToken cancellationToken = default)
     {
         if (!Directory.Exists(root))
@@ -18,14 +20,14 @@ public static class GlobalPackagesFolder
         ConcurrentBag<CachedPackage> packages = [];
         ParallelOptions options = new() { CancellationToken = cancellationToken, MaxDegreeOfParallelism = Environment.ProcessorCount };
 
-        Parallel.ForEach(new DirectoryInfo(root).EnumerateDirectories(), options, idFolder =>
+        Parallel.ForEach(new DirectoryInfo(root).EnumerateDirectories("*", SkipLinks), options, idFolder =>
         {
             if (idFolder.Name.StartsWith('.'))
             {
                 return;
             }
 
-            foreach (var versionFolder in idFolder.EnumerateDirectories())
+            foreach (var versionFolder in idFolder.EnumerateDirectories("*", SkipLinks))
             {
                 if (NuGetVersion.TryParse(versionFolder.Name, out var version))
                 {
@@ -37,18 +39,26 @@ public static class GlobalPackagesFolder
         return [.. packages];
     }
 
+    internal static DateTimeOffset GetLastUsed(DirectoryInfo folder)
+    {
+        FileInfo metadata = new(Path.Combine(folder.FullName, MetadataFileName));
+        FileSystemInfo timestamps = metadata.Exists ? metadata : folder;
+        return new(timestamps.LastAccessTimeUtc > timestamps.LastWriteTimeUtc ? timestamps.LastAccessTimeUtc : timestamps.LastWriteTimeUtc);
+    }
+
     private static CachedPackage Read(string id, NuGetVersion version, DirectoryInfo folder)
     {
         FileInfo metadata = new(Path.Combine(folder.FullName, MetadataFileName));
+        var lastUsed = GetLastUsed(folder);
         if (!metadata.Exists)
         {
-            return new(id, version, folder.FullName, Max(folder.LastAccessTimeUtc, folder.LastWriteTimeUtc), PackageProtection.UnknownSource);
+            return new(id, version, folder.FullName, lastUsed, PackageProtection.UnknownSource);
         }
 
         var accessed = metadata.LastAccessTimeUtc;
         var protection = GetProtection(metadata);
         RestoreAccessTime(metadata, accessed);
-        return new(id, version, folder.FullName, Max(accessed, metadata.LastWriteTimeUtc), protection);
+        return new(id, version, folder.FullName, lastUsed, protection);
     }
 
     private static PackageProtection GetProtection(FileInfo metadata)
@@ -88,6 +98,4 @@ public static class GlobalPackagesFolder
             // A package that looks used is kept, so this is safe to ignore.
         }
     }
-
-    private static DateTimeOffset Max(DateTime a, DateTime b) => new(a > b ? a : b);
 }

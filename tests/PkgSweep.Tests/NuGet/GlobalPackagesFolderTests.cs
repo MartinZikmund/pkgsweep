@@ -87,6 +87,18 @@ public sealed class GlobalPackagesFolderTests
     }
 
     [TestMethod]
+    public void Scan_IgnoresPackagesBehindLinks()
+    {
+        using TempFolder outside = new();
+        PackageFiles.Write(outside.Path, "moq", "1.0.0");
+        FolderLink.Create(Path.Combine(_root.Path, "moq"), Path.Combine(outside.Path, "moq"));
+        Directory.CreateDirectory(Path.Combine(_root.Path, "serilog"));
+        FolderLink.Create(Path.Combine(_root.Path, "serilog", "1.0.0"), Path.Combine(outside.Path, "moq", "1.0.0"));
+
+        Assert.IsEmpty(GlobalPackagesFolder.Scan(_root.Path));
+    }
+
+    [TestMethod]
     public void Scan_MissingRootIsAnEmptyCache() =>
         Assert.IsEmpty(GlobalPackagesFolder.Scan(Path.Combine(_root.Path, "nope")));
 

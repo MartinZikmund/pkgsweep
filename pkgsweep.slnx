@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/PkgSweep.Cli/PkgSweep.Cli.csproj" />
     <Project Path="src/PkgSweep.Core/PkgSweep.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
