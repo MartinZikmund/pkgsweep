@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 env:
-  VERSION: ${{ inputs.version }}
+  # Not VERSION: MSBuild would use that as the version of every project.
+  PKGSWEEP_VERSION: ${{ inputs.version }}
 
 jobs:
   build:
@@ -44,7 +45,7 @@ jobs:
         run: |
           # Without -r, this also creates the main package, which points to the package of each platform.
           if [ "$RID" = linux-x64 ]; then platform="-p:RuntimeIdentifiers=$RID"; else platform="-r $RID"; fi
-          dotnet pack src/PkgSweep.Cli -c Release $platform -p:Version="${VERSION#v}" -o packages
+          dotnet pack src/PkgSweep.Cli -c Release $platform -p:Version="${PKGSWEEP_VERSION#v}" -o packages
           ls -l packages
       - name: Check that older Linux distributions can run it
         if: runner.os == 'Linux'
@@ -93,7 +94,7 @@ jobs:
           path: packages
       - name: Install
         run: |
-          dotnet tool install -g pkgsweep --version "${VERSION#v}" --add-source "$PWD/packages"
+          dotnet tool install -g pkgsweep --version "${PKGSWEEP_VERSION#v}" --add-source "$PWD/packages"
           if [ "$RUNNER_OS" = Windows ]; then command=pkgsweep.cmd; else command=pkgsweep; fi
           echo "PKGSWEEP=$HOME/.dotnet/tools/$command" >> "$GITHUB_ENV"
       - name: Restore, so there are projects and packages to find
@@ -102,7 +103,7 @@ jobs:
         run: .github/scripts/try-pkgsweep.sh "$PKGSWEEP"
       - name: Check that dnx can't schedule itself
         run: |
-          if dotnet dnx "pkgsweep@${VERSION#v}" --yes --add-source "$PWD/packages" -- schedule daily 2> error.txt; then exit 1; fi
+          if dotnet dnx "pkgsweep@${PKGSWEEP_VERSION#v}" --yes --add-source "$PWD/packages" -- schedule daily 2> error.txt; then exit 1; fi
           cat error.txt
           grep 'dotnet tool install -g pkgsweep' error.txt
       - name: Try scheduling on Windows
