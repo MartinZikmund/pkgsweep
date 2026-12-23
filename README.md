@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="128" alt="pkgsweep logo: a broom sweeping up a package">
+
 # pkgsweep
 
 A fast, cross-platform command-line tool that cleans package caches without deleting the packages you still use.
