@@ -2,38 +2,135 @@
 
 # pkgsweep
 
-A fast, cross-platform command-line tool that cleans package caches without deleting the packages you still use.
+[![CI](https://github.com/MartinZikmund/pkgsweep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MartinZikmund/pkgsweep/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A fast command-line tool that cleans your NuGet and npm caches **without deleting the packages your projects still need**. It runs on Windows, macOS and Linux, on x64 and Arm64.
 
 > [!NOTE]
-> pkgsweep is in the design stage. There is nothing to install yet, and everything below describes the plan for v1.
+> There is no release yet. pkgsweep works, but for now you have to [build it yourself](#getting-started).
 
 ## Why
 
-Package caches grow forever. Most cleanup tools either wipe the whole cache or delete by age, which also removes packages your current projects need. pkgsweep checks what your projects reference first.
-
-## Planned for v1
-
-- **NuGet and npm cleanup**, including NuGet's HTTP cache.
-- **Project-aware rules for NuGet:** a package version goes only when no project active in the last 30 days references it. If pkgsweep doesn't know where your projects are, it keeps the latest stable version, any newer preview, and everything used in the last 30 days.
-- **Safe by default:** `clean` only shows a preview until you confirm. Packages that can't be downloaded again are kept.
-- **Size report for other caches**, such as Gradle, Cargo, uv, pnpm, Maven and Go.
-- **Made for scripts and AI agents:** JSON output, clear exit codes and no prompts when run unattended.
-- **Runs on its own if you want it to:** one opt-in command sets up a regular cleanup with your system's own scheduler.
-- **One small native executable** for Windows, macOS and Linux, built with C# and Native AOT.
+Package caches grow forever. Most cleanup tools either wipe the whole cache or delete by age, so your next build downloads half of it again. pkgsweep looks at your projects first, and removes only what no active project needs.
 
 ```
-pkgsweep roots add ~/dev           # say where your projects are
-pkgsweep status                    # how big each cache is and how much can go
-pkgsweep clean                     # preview what would be deleted, and why
-pkgsweep clean --yes               # delete it
+$ pkgsweep clean
+NuGet packages  /home/me/.nuget/packages
+  9.9 GB in 815 versions no active project needs
+    748.9 MB  uno.ui.hotdesign 1.20.485
+    400.9 MB  uno.winui 6.7.135
+    321.4 MB  magick.net-q16-anycpu 14.12.0
+  ... and 812 more (--all lists them)
+npm cache  /home/me/.npm
+  2.6 GB in 7814 files that are old or that npm no longer lists
+Total: 12.5 GB
+Delete? [y/N]
+```
+
+*Shortened example.*
+
+## What it cleans
+
+| Cache | What pkgsweep does |
+|---|---|
+| NuGet packages | Removes versions no active project needs |
+| NuGet downloads (HTTP cache) | Removes files older than a day, which NuGet doesn't reuse by default |
+| npm downloads | Removes entries older than 30 days, and files npm no longer lists |
+| Tools installed by `npx` | Removes tools not used in the last 30 days |
+| Gradle, Maven, Go, Cargo, pnpm, uv | Shows the size and how to clean them |
+
+It never touches project folders such as `node_modules`, `bin` or `obj`.
+
+## Getting started
+
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) and the [Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites) for your system.
+
+```
+git clone https://github.com/MartinZikmund/pkgsweep
+cd pkgsweep
+dotnet publish src/PkgSweep.Cli -c Release -o publish
+```
+
+This creates a single executable in the `publish` folder. Then:
+
+```
+pkgsweep roots add ~/dev   # say where your projects are, at any depth
+pkgsweep status            # how big is each cache, and how much can go?
+pkgsweep clean             # show what would be deleted, then ask
+```
+
+If you skip the first step, `clean` suggests folders based on your recent Visual Studio and VS Code projects.
+
+More examples:
+
+```
+pkgsweep clean --yes               # delete without asking
 pkgsweep clean --free 20GB --yes   # stop once 20 GB has been freed
-pkgsweep status --json             # for scripts and AI agents
-pkgsweep schedule weekly           # clean up automatically
+pkgsweep clean --only npm          # only one package manager
+pkgsweep clean --days 90           # keep more
 ```
 
-AI agents can use the [pkgsweep skill](skills/pkgsweep/SKILL.md), which explains when to run it and how to read the result.
+All commands and options are in the [command reference](docs/commands.md).
 
-The full plan is in the [v1 design](docs/design.md). Ideas for later versions are in the [issues](https://github.com/MartinZikmund/pkgsweep/issues).
+## Safe by default
+
+- **Nothing is deleted without your "yes"**, typed in the terminal or given with `--yes`.
+- **Packages your active projects need stay.** A project is active if it was changed, restored or built in the last 30 days.
+- **Packages that may not be downloadable again stay**, such as those from a local folder.
+- **When in doubt, it keeps.** An unreadable project or an unplugged drive never leads to more deletions.
+- **It stays out of the way.** Packages that are in use are skipped, and pkgsweep pauses when your drive gets slow.
+
+If pkgsweep removes a package you need later, the next `dotnet restore` or `npm install` downloads it again. [How pkgsweep decides](docs/how-it-decides.md) has all the rules.
+
+## Speed
+
+Deleting 4,500 of 5,000 package versions (200,000 files in the whole cache), median of 3 runs on GitHub's 4-core machines:
+
+| | Tool | Preview | Delete |
+|---|---|---|---|
+| Windows | **pkgsweep** | **0.78 s** | **22.2 s** |
+| | dotnet-nuget-gc | 1.14 s | 28.8 s |
+| | NuGetCleaner | 7.71 s | 32.5 s |
+| Linux | **pkgsweep** | **0.29 s** | **9.8 s** |
+| | dotnet-nuget-gc | 0.75 s | 49.2 s |
+
+These machines vary a lot: over four runs on Linux, pkgsweep deleted 2 to 5 times faster than dotnet-nuget-gc. The benchmark doesn't include the search for projects, which can take up to a minute on a drive with a million folders. pkgsweep remembers the result, so it doesn't search every time. You can [look at the benchmark](benchmarks/PkgSweep.Benchmarks) or [see its runs](https://github.com/MartinZikmund/pkgsweep/actions/workflows/benchmark.yml).
+
+## Scripts and AI agents
+
+Add `--json` to any command. Standard output then holds only JSON, and pkgsweep never asks a question.
+
+```
+pkgsweep status --json
+pkgsweep clean --json --free 20GB
+```
+
+- [JSON output](docs/json.md) describes every field and the exit codes.
+- The [pkgsweep skill](skills/pkgsweep/SKILL.md) teaches AI agents when to run it, how to read the result, and to delete only when you agreed.
+
+## Documentation
+
+- [Commands](docs/commands.md)
+- [How pkgsweep decides](docs/how-it-decides.md)
+- [JSON output](docs/json.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [v1 design](docs/design.md)
+
+## What's next
+
+Scheduled cleanups and ready-made downloads come next. After that, there are plans for [a desktop app](https://github.com/MartinZikmund/pkgsweep/issues/2), [an MCP server](https://github.com/MartinZikmund/pkgsweep/issues/3) and [more package managers](https://github.com/MartinZikmund/pkgsweep/issues?q=is%3Aissue+label%3Aecosystem).
+
+## Contributing
+
+Ideas and bug reports are welcome in the [issues](https://github.com/MartinZikmund/pkgsweep/issues). To build and test:
+
+```
+dotnet test
+dotnet format
+```
+
+The tests use temporary folders and never touch your real caches.
 
 ## Support
 
