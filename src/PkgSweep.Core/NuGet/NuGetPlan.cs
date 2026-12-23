@@ -2,9 +2,10 @@ namespace PkgSweep.Core.NuGet;
 
 public sealed record RemovablePackage(CachedPackage Package, long Size);
 
-public sealed record PackagesPlan(string Folder, int PackageCount, int ProtectedCount, IReadOnlyList<RemovablePackage> Removable)
+/// <param name="LeftoverBytes">What an interrupted cleanup left in the trash folder.</param>
+public sealed record PackagesPlan(string Folder, int PackageCount, int ProtectedCount, IReadOnlyList<RemovablePackage> Removable, long LeftoverBytes)
 {
-    public long RemovableBytes => Removable.Sum(p => p.Size);
+    public long RemovableBytes => Removable.Sum(p => p.Size) + LeftoverBytes;
 }
 
 public sealed record HttpCachePlan(string Folder, IReadOnlyList<CachedFile> Stale)
@@ -34,7 +35,9 @@ public sealed record NuGetPlan(IReadOnlyList<PackagesPlan> Packages, IReadOnlyLi
             .Select(p => new RemovablePackage(p.First with { LastUsed = Max(p.First.LastUsed, p.Second.LastAccess) }, p.Second.Size))
             .OrderByDescending(p => p.Size)
             .ToList();
-        return new(folder, packages.Count, packages.Count(p => p.Protection != PackageProtection.None), removable);
+        var trash = Path.Combine(folder, PackageRemover.TrashFolderName);
+        var leftover = Directory.Exists(trash) ? FolderStats.MeasureSizeInParallel(trash, cancellationToken) : 0;
+        return new(folder, packages.Count, packages.Count(p => p.Protection != PackageProtection.None), removable, leftover);
     }
 
     private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;

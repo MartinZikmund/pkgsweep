@@ -147,6 +147,21 @@ public sealed class CliAppTests
     }
 
     [TestMethod]
+    public void Clean_FinishesAnInterruptedCleanup_EvenWhenNothingElseCanGo()
+    {
+        Run("clean", "--yes");
+        var leftover = PackageFiles.Write(Path.Combine(Packages, ".pkgsweep-trash"), "leftover", "1.0.0");
+
+        _output.GetStringBuilder().Clear();
+        Assert.AreEqual(ExitCode.Success, Run("clean"));
+        StringAssert.Contains(_output.ToString(), "interrupted");
+        Assert.IsTrue(Directory.Exists(leftover));
+
+        Assert.AreEqual(ExitCode.Success, Run("clean", "--yes"));
+        Assert.IsFalse(Directory.Exists(leftover));
+    }
+
+    [TestMethod]
     public void Status_ShowsEachCacheAndDeletesNothing()
     {
         Assert.AreEqual(ExitCode.Success, Run("status"));

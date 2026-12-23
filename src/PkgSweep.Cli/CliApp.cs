@@ -137,10 +137,15 @@ public static class CliApp
 
     private static void ShowPlan(CliContext context, NuGetPlan plan, int maxPackages)
     {
-        foreach (var packages in plan.Packages.Where(p => p.Removable.Count > 0))
+        foreach (var packages in plan.Packages.Where(p => p.RemovableBytes > 0))
         {
             context.Output.WriteLine($"NuGet packages  {packages.Folder}");
-            context.Output.WriteLine($"  {ByteSize.Format(packages.RemovableBytes)} in {packages.Removable.Count} old versions that weren't used recently");
+            if (packages.LeftoverBytes > 0)
+            {
+                context.Output.WriteLine($"  {ByteSize.Format(packages.LeftoverBytes)} left over from an interrupted cleanup");
+            }
+
+            context.Output.WriteLine($"  {ByteSize.Format(packages.RemovableBytes - packages.LeftoverBytes)} in {packages.Removable.Count} old versions that weren't used recently");
             foreach (var (package, size) in packages.Removable.Take(maxPackages))
             {
                 context.Output.WriteLine($"  {ByteSize.Format(size),10}  {package.Id} {package.Version}");
@@ -171,7 +176,12 @@ public static class CliApp
         {
             var result = PackageRemover.Remove(packages.Folder, packages.Removable.Select(p => p.Package));
             freed += result.FreedBytes;
-            skipped += result.Skipped.Count;
+            skipped += result.Skipped.Count + result.LeftInTrash;
+            if (result.LeftInTrash > 0)
+            {
+                context.Output.WriteLine($"{result.LeftInTrash} packages are out of the cache but not fully deleted, because the drive was too slow or files were in use. Run 'pkgsweep clean' later to finish.");
+            }
+
             foreach (var (package, reason) in result.Skipped)
             {
                 var explanation = reason == SkipReason.InUse ? "in use" : "used just now";
@@ -181,12 +191,12 @@ public static class CliApp
 
         foreach (var cache in plan.HttpCaches)
         {
-            var (freedBytes, failed) = HttpCacheFolder.Remove(cache.Stale);
+            var (freedBytes, failed) = HttpCacheFolder.Remove(cache.Folder, cache.Stale);
             freed += freedBytes;
             skipped += failed;
             if (failed > 0)
             {
-                context.Output.WriteLine($"Skipped {failed} files in {cache.Folder}: in use");
+                context.Output.WriteLine($"Skipped {failed} files in {cache.Folder}: in use, or the drive was too slow");
             }
         }
 

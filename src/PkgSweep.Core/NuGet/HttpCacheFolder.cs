@@ -38,12 +38,19 @@ public static class HttpCacheFolder
     }
 
     /// <summary>Deletes what it can and returns the freed bytes and the number of files it couldn't delete.</summary>
-    public static (long FreedBytes, int Failed) Remove(IEnumerable<CachedFile> files)
+    public static (long FreedBytes, int Failed) Remove(string root, IEnumerable<CachedFile> files)
     {
+        var guard = DriveGuard.For(root);
         var freed = 0L;
         var failed = 0;
         DiskWork.ForEach(files, file =>
         {
+            if (!guard.WaitUntilResponsive())
+            {
+                Interlocked.Increment(ref failed);
+                return;
+            }
+
             try
             {
                 File.Delete(file.Path);

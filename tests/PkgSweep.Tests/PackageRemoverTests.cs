@@ -93,6 +93,21 @@ public sealed class PackageRemoverTests
     }
 
     [TestMethod]
+    public void Remove_StopsDeletingWhenTheDriveStaysSlow_AndTheNextRunFinishes()
+    {
+        var folder = PackageFiles.Write(_root.Path, "moq", "1.0.0");
+        DriveGuard slowDrive = new(() => TimeSpan.FromSeconds(3), _ => { });
+
+        var result = PackageRemover.Remove(_root.Path, Scan("1.0.0"), slowDrive);
+
+        Assert.AreEqual(1, result.LeftInTrash);
+        Assert.AreEqual(0, result.FreedBytes);
+        Assert.IsFalse(Directory.Exists(folder));
+        Assert.AreEqual(0, PackageRemover.Remove(_root.Path, []).LeftInTrash);
+        Assert.IsEmpty(Directory.GetFileSystemEntries(_root.Path));
+    }
+
+    [TestMethod]
     public void Remove_FinishesAnInterruptedCleanup()
     {
         PackageFiles.Write(Path.Combine(_root.Path, PackageRemover.TrashFolderName), "leftover", "1.0.0");
