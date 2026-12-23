@@ -96,6 +96,8 @@ jobs:
           dotnet tool install -g pkgsweep --version "${VERSION#v}" --add-source "$PWD/packages"
           if [ "$RUNNER_OS" = Windows ]; then command=pkgsweep.cmd; else command=pkgsweep; fi
           echo "PKGSWEEP=$HOME/.dotnet/tools/$command" >> "$GITHUB_ENV"
+      - name: Restore, so there are projects and packages to find
+        run: dotnet restore
       - name: Try the commands
         run: .github/scripts/try-pkgsweep.sh "$PKGSWEEP"
       - name: Check that dnx can't schedule itself
