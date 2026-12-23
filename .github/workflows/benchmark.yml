@@ -10,6 +10,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Otherwise build processes keep files in the package cache open.
+  MSBUILDDISABLENODEREUSE: 1
+
 jobs:
   benchmark:
     strategy:
@@ -30,6 +38,7 @@ jobs:
           dotnet publish src/PkgSweep.Cli -c Release -r ${{ matrix.rid }} -o publish
           dotnet publish benchmarks/PkgSweep.Benchmarks -c Release -o benchmark
           dotnet tool install -g dotnet-nuget-gc
+          dotnet build-server shutdown
       - name: Install NuGetCleaner
         if: runner.os == 'Windows'
         run: |
