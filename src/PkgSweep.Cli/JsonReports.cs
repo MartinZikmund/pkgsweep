@@ -13,6 +13,9 @@ internal sealed record CleanReport(int Version, bool Deleted, long RemovableByte
 /// <param name="SuggestedRoots">Folders that probably hold projects, when there are no roots yet.</param>
 internal sealed record RootsReport(int Version, IReadOnlyList<string> Roots, int Projects, int ActiveProjects, DateTimeOffset? LastSearch, IReadOnlyList<string>? SuggestedRoots);
 
+/// <param name="Active">Whether the system will really run the cleanup.</param>
+internal sealed record ScheduleReport(int Version, bool Active, string? Frequency, long? WhenFreeBelowBytes, string Scheduler, string LogFile);
+
 /// <param name="RemovableBytes">Null for caches that pkgsweep doesn't clean.</param>
 /// <param name="ProtectedItems">Packages that always stay because they may not be downloadable again.</param>
 /// <param name="LeftoverBytes">What an interrupted cleanup left behind. Included in RemovableBytes, but not in RemovableItems.</param>
@@ -36,6 +39,7 @@ internal sealed record ItemReport(string Name, string? Version, long SizeBytes, 
 [JsonSerializable(typeof(StatusReport))]
 [JsonSerializable(typeof(CleanReport))]
 [JsonSerializable(typeof(RootsReport))]
+[JsonSerializable(typeof(ScheduleReport))]
 internal sealed partial class JsonReports : JsonSerializerContext
 {
     /// <summary>Goes up when a change could break a script that reads the output.</summary>

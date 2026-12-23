@@ -121,3 +121,20 @@ All `roots` commands return the list as it is afterwards.
 ```
 
 Without any roots, `suggestedRoots` lists folders that probably hold projects.
+
+## `pkgsweep schedule --json`
+
+All `schedule` commands return the schedule as it is afterwards.
+
+```json
+{
+  "version": 1,
+  "active": true,
+  "frequency": "weekly",
+  "whenFreeBelowBytes": 53687091200,
+  "scheduler": "systemd",
+  "logFile": "/home/me/.local/share/pkgsweep/schedule.log"
+}
+```
+
+`active` is false when nothing is scheduled. If there's still a `frequency`, the schedule was set up but is now missing from the system's scheduler, so it won't run.

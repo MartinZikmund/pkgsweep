@@ -40,6 +40,33 @@ Roots are the folders pkgsweep searches for your projects.
 
 The first time you run `pkgsweep clean` in a terminal, it suggests folders from the recent projects of Visual Studio and VS Code. Rider should work too, but that's [not tested yet](https://github.com/MartinZikmund/pkgsweep/issues).
 
+## `pkgsweep schedule`
+
+Cleans regularly in the background, with the same rules as `pkgsweep clean --yes`. It's off until you turn it on.
+
+| Command | Meaning |
+|---|---|
+| `pkgsweep schedule daily` | Clean every day at noon |
+| `pkgsweep schedule weekly` | Clean every Monday at noon |
+| `pkgsweep schedule monthly` | Clean on the first day of each month at noon |
+| `pkgsweep schedule status` | Show the current schedule |
+| `pkgsweep schedule off` | Stop the scheduled cleanup |
+
+Add `--when-free-below 50GB` to clean only when a drive with a cache has less free space than that.
+
+pkgsweep uses the scheduler of your system and runs as you, never as administrator:
+
+| System | Scheduler | If the computer was off or asleep at noon |
+|---|---|---|
+| Windows | Task Scheduler | Runs later |
+| macOS | launchd | Runs after sleep, but not if the Mac was off |
+| Linux | systemd | Runs later |
+| Linux without systemd | cron | Waits for the next date |
+
+On Windows, macOS and Linux with systemd, it runs only while you're logged in.
+
+Each run writes what it deleted and why to `schedule.log` in [pkgsweep's data folder](#where-pkgsweep-keeps-its-data). If you move pkgsweep to another folder, set the schedule again.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -51,7 +78,7 @@ The first time you run `pkgsweep clean` in a terminal, it suggests folders from 
 
 ## Where pkgsweep keeps its data
 
-The roots and the projects it found are in `projects.json`:
+The roots and the projects it found are in `projects.json`, and the schedule is in `schedule.json`:
 
 | System | Folder |
 |---|---|
@@ -59,4 +86,4 @@ The roots and the projects it found are in `projects.json`:
 | macOS | `~/Library/Application Support/pkgsweep` |
 | Linux | `~/.local/share/pkgsweep`, or `$XDG_DATA_HOME/pkgsweep` |
 
-You can delete this folder at any time. You then have to add your roots again. pkgsweep sends no data anywhere and never uses the network.
+You can delete this folder at any time, but turn off the schedule first. You then have to add your roots again. pkgsweep sends no data anywhere and never uses the network.

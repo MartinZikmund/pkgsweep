@@ -16,5 +16,6 @@ internal static class CliContexts
         error,
         AskUser: null,
         _ => accessTimesRecorded,
-        () => []);
+        () => [],
+        new(() => throw new InvalidOperationException("Tests never touch the real scheduler."), "/tools/pkgsweep", Path.Combine(root, "schedule.json"), Path.Combine(root, "schedule.log"), _ => long.MaxValue));
 }

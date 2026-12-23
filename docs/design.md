@@ -123,7 +123,12 @@ Only one cleanup runs at a time.
 
 ## Scheduling
 
-Opt-in. Uses Task Scheduler on Windows, launchd on macOS, and systemd user timers on Linux, or cron without systemd. Runs as the current user, never as administrator. Each run writes a short log of what it deleted and why.
+Opt-in with `pkgsweep schedule daily|weekly|monthly`, at noon. Uses Task Scheduler on Windows, launchd on macOS, and systemd user timers on Linux, or cron without systemd. Runs as the current user, never as administrator. Each run writes a short log of what it deleted and why.
+
+- A scheduled run follows the same rules as `clean --yes`, and the same lock.
+- Without saved settings it deletes nothing, so a leftover task can't clean by surprise.
+- `--when-free-below 50GB` skips the run while every drive with a cache has enough space.
+- The scheduler starts the executable at the path it had when the schedule was set. Once pkgsweep is a .NET tool, that has to be the tool's command, because the path behind it changes with every update.
 
 ## Code
 

@@ -49,3 +49,20 @@ jobs:
           grep -E '^[1-9][0-9]* projects' roots.txt
           ./publish/pkgsweep status --json | node -e "const s = JSON.parse(require('fs').readFileSync(0)); console.log(s.version, s.caches.map(c => c.name).join())"
           ./publish/pkgsweep clean --json --free 1MB | node -e "const c = JSON.parse(require('fs').readFileSync(0)); if (c.deleted) process.exit(1)"
+      - name: Try scheduling on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: .github/scripts/try-schedule.sh ./publish/pkgsweep "Task Scheduler"
+      - name: Try scheduling on macOS
+        if: runner.os == 'macOS'
+        run: .github/scripts/try-schedule.sh ./publish/pkgsweep launchd
+      - name: Try scheduling on Linux
+        if: runner.os == 'Linux'
+        run: |
+          echo '0 3 * * * /usr/bin/true' | crontab -
+          env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS .github/scripts/try-schedule.sh ./publish/pkgsweep cron
+          [ "$(crontab -l)" = '0 3 * * * /usr/bin/true' ]
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 20); do systemctl --user show-environment > /dev/null 2>&1 && break; sleep 1; done
+          .github/scripts/try-schedule.sh ./publish/pkgsweep systemd
