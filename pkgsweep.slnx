@@ -3,6 +3,7 @@
     <Project Path="benchmarks/PkgSweep.Benchmarks/PkgSweep.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/PkgSweep.App.ViewModels/PkgSweep.App.ViewModels.csproj" />
     <Project Path="src/PkgSweep.Cli/PkgSweep.Cli.csproj" />
     <Project Path="src/PkgSweep.Core/PkgSweep.Core.csproj" />
   </Folder>

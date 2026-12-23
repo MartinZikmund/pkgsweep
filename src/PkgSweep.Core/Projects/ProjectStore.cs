@@ -14,6 +14,15 @@ public sealed record ProjectList(IReadOnlyList<string> Roots, DateTimeOffset? La
         return Roots.Contains(root, FilePaths.Comparer) ? this : this with { Roots = [.. Roots, root], LastSearch = null };
     }
 
+    /// <summary>Whether a search already includes this folder.</summary>
+    public bool Covers(string folder)
+    {
+        var path = FilePaths.Normalize(folder);
+        return Roots.Any(root => FilePaths.Comparer.Equals(root, path) || FilePaths.IsInside(path, root));
+    }
+
+    public IEnumerable<ProjectInfo> GetProjectsIn(string root) => Projects.Where(p => FilePaths.IsInside(p.ObjFolder, root));
+
     /// <summary>Returns null when the folder isn't a root.</summary>
     public ProjectList? RemoveRoot(string folder)
     {

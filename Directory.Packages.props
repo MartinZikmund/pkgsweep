@@ -3,6 +3,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="MSTest" Version="4.5.3" />
     <PackageVersion Include="NuGet.Versioning" Version="8.0.1" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
