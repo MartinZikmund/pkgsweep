@@ -24,12 +24,19 @@ public sealed record NuGetPlan(IReadOnlyList<PackagesPlan> Packages, IReadOnlyLi
     private static PackagesPlan PlanPackages(string folder, DateTimeOffset now, TimeSpan keepUsedWithin, CancellationToken cancellationToken)
     {
         var packages = GlobalPackagesFolder.Scan(folder, cancellationToken);
-        var removable = FallbackRule.SelectRemovable(packages, now, keepUsedWithin)
-            .AsParallel()
-            .WithCancellation(cancellationToken)
-            .Select(p => new RemovablePackage(p, FolderSize.Measure(p.Path)))
+        var selected = FallbackRule.SelectRemovable(packages, now, keepUsedWithin);
+        var stats = new FolderStats[selected.Count];
+        ParallelOptions options = new() { CancellationToken = cancellationToken, MaxDegreeOfParallelism = Environment.ProcessorCount };
+        Parallel.For(0, selected.Count, options, i => stats[i] = FolderStats.Measure(selected[i].Path));
+
+        // A build without a restore reads a package's libraries but not its metadata, so check every file.
+        var removable = selected.Zip(stats)
+            .Where(p => now - p.Second.LastAccess > keepUsedWithin)
+            .Select(p => new RemovablePackage(p.First with { LastUsed = Max(p.First.LastUsed, p.Second.LastAccess) }, p.Second.Size))
             .OrderByDescending(p => p.Size)
             .ToList();
         return new(folder, packages.Count, packages.Count(p => p.Protection != PackageProtection.None), removable);
     }
+
+    private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
 }

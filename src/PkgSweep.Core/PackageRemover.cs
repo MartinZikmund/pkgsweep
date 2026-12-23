@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using PkgSweep.Core.NuGet;
 
 namespace PkgSweep.Core;
@@ -29,19 +30,18 @@ public static class PackageRemover
         }
 
         var trash = Directory.CreateDirectory(Path.Combine(root, TrashFolderName));
-        List<SkippedPackage> skipped = [];
-        foreach (var package in items)
+        ConcurrentBag<SkippedPackage> skipped = [];
+        Parallel.ForEach(items, (package, loop) =>
         {
             if (cancellationToken.IsCancellationRequested)
             {
-                break;
+                loop.Stop();
             }
-
-            if (TryMoveToTrash(package, trash.FullName) is { } reason)
+            else if (TryMoveToTrash(package, trash.FullName) is { } reason)
             {
                 skipped.Add(new(package, reason));
             }
-        }
+        });
 
         var moved = trash.GetDirectories();
         var freed = 0L;
@@ -49,18 +49,18 @@ public static class PackageRemover
         DeleteIfEmpty(trash.FullName);
 
         cancellationToken.ThrowIfCancellationRequested();
-        return new(items.Count - skipped.Count, freed, skipped);
+        return new(items.Count - skipped.Count, freed, [.. skipped]);
     }
 
     private static SkipReason? TryMoveToTrash(CachedPackage package, string trash)
     {
-        if (GlobalPackagesFolder.GetLastUsed(new(package.Path)) > package.LastUsed)
-        {
-            return SkipReason.UsedSinceScan;
-        }
-
         try
         {
+            if (GlobalPackagesFolder.GetLastUsed(new(package.Path)) > package.LastUsed || FolderStats.Measure(package.Path).LastAccess > package.LastUsed)
+            {
+                return SkipReason.UsedSinceScan;
+            }
+
             // Windows refuses this while any file in the folder is open.
             Directory.Move(package.Path, Path.Combine(trash, Guid.NewGuid().ToString("N")));
         }

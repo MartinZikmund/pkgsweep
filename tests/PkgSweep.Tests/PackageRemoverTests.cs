@@ -62,6 +62,19 @@ public sealed class PackageRemoverTests
     }
 
     [TestMethod]
+    public void Remove_SkipsPackagesBuiltSinceTheScan()
+    {
+        var folder = PackageFiles.Write(_root.Path, "moq", "1.0.0");
+        var scanned = Scan("1.0.0");
+        File.SetLastAccessTimeUtc(Path.Combine(folder, "lib", "moq.dll"), new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        var result = PackageRemover.Remove(_root.Path, scanned);
+
+        Assert.AreEqual(SkipReason.UsedSinceScan, result.Skipped.Single().Reason);
+        Assert.IsTrue(Directory.Exists(folder));
+    }
+
+    [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     public void Remove_SkipsPackagesWithOpenFiles_AndLeavesThemComplete()
     {

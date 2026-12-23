@@ -51,6 +51,47 @@ public sealed class CliAppTests
     }
 
     [TestMethod]
+    public void Clean_KeepsPackagesABuildReadRecently_EvenWithoutARestore()
+    {
+        var built = PackageFiles.Write(Packages, "moq", "1.5.0", written: Now.AddDays(-365), accessed: Now.AddDays(-365), libraryAccessed: Now.AddDays(-3));
+
+        Run("clean", "--yes");
+
+        Assert.IsTrue(Directory.Exists(built));
+        Assert.IsFalse(Directory.Exists(_old));
+    }
+
+    [TestMethod]
+    public void Clean_ShortensLongLists_UnlessAskedForEverything()
+    {
+        for (var i = 0; i < 25; i++)
+        {
+            PackageFiles.Write(Packages, "serilog", $"1.{i}.0", written: Now.AddDays(-365), accessed: Now.AddDays(-365));
+        }
+
+        Run("clean");
+        StringAssert.Contains(_output.ToString(), "and 5 more");
+
+        _output.GetStringBuilder().Clear();
+        Run("clean", "--all");
+        for (var i = 0; i < 24; i++)
+        {
+            StringAssert.Contains(_output.ToString(), $"serilog 1.{i}.0");
+        }
+
+        AssertNothingDeleted();
+    }
+
+    [TestMethod]
+    public void NoArguments_ShowsHelp()
+    {
+        Assert.AreEqual(ExitCode.Success, Run());
+
+        StringAssert.Contains(_output.ToString(), "clean");
+        Assert.AreEqual("", _error.ToString());
+    }
+
+    [TestMethod]
     [DataRow("y", true)]
     [DataRow("YES", true)]
     [DataRow("n", false)]

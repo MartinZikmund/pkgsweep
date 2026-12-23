@@ -43,7 +43,7 @@ Some packages are used without any project listing them, such as SDK packs, MSBu
 
 The same fallback rule covers the whole cache when pkgsweep doesn't know any projects. The output always states which rule removed a package.
 
-"Used" means the newer of the last access and last write time of `.nupkg.metadata`. Some systems don't record access times. pkgsweep detects that and says the fallback rule is less precise there.
+"Used" means the last time any file in the package was read, or `.nupkg.metadata` was written. The metadata file alone isn't enough, because a build that skips restore only reads the libraries. Some systems don't record access times. pkgsweep detects that and says the fallback rule is less precise there.
 
 ### HTTP cache
 

@@ -29,7 +29,7 @@ public static class CliApp
 
     public static int Run(string[] args, CliContext context)
     {
-        var parseResult = CreateRootCommand(context).Parse(args);
+        var parseResult = CreateRootCommand(context).Parse(args.Length == 0 ? ["--help"] : args);
         if (parseResult.Errors.Count > 0)
         {
             foreach (var error in parseResult.Errors)
@@ -67,12 +67,13 @@ public static class CliApp
             }
         });
         Option<bool> yes = new("--yes", "-y") { Description = "Delete without asking." };
+        Option<bool> all = new("--all") { Description = $"List every package, not just the {PreviewLength} largest." };
 
         Command status = new("status", "Show how big each cache is and how much can go.");
         status.SetAction(_ => Status(context));
 
-        Command clean = new("clean", "Show what can be deleted, and delete it once confirmed.") { days, yes };
-        clean.SetAction(result => Clean(context, TimeSpan.FromDays(result.GetValue(days)), result.GetValue(yes)));
+        Command clean = new("clean", "Show what can be deleted, and delete it once confirmed.") { days, yes, all };
+        clean.SetAction(result => Clean(context, TimeSpan.FromDays(result.GetValue(days)), result.GetValue(yes), result.GetValue(all)));
 
         return new("Cleans package caches without deleting packages you still use.") { status, clean };
     }
@@ -83,7 +84,7 @@ public static class CliApp
         foreach (var packages in plan.Packages)
         {
             context.Output.WriteLine($"NuGet packages  {packages.Folder}");
-            context.Output.WriteLine($"  {ByteSize.Format(FolderSize.MeasureInParallel(packages.Folder))} in {packages.PackageCount} package versions");
+            context.Output.WriteLine($"  {ByteSize.Format(FolderStats.MeasureSizeInParallel(packages.Folder))} in {packages.PackageCount} package versions");
             context.Output.WriteLine($"  {ByteSize.Format(packages.RemovableBytes)} can go ({packages.Removable.Count} versions)");
             if (packages.ProtectedCount > 0)
             {
@@ -96,7 +97,7 @@ public static class CliApp
         foreach (var cache in plan.HttpCaches)
         {
             context.Output.WriteLine($"NuGet HTTP cache  {cache.Folder}");
-            context.Output.WriteLine($"  {ByteSize.Format(FolderSize.MeasureInParallel(cache.Folder))}, {ByteSize.Format(cache.RemovableBytes)} can go");
+            context.Output.WriteLine($"  {ByteSize.Format(FolderStats.MeasureSizeInParallel(cache.Folder))}, {ByteSize.Format(cache.RemovableBytes)} can go");
         }
 
         context.Output.WriteLine(plan.RemovableBytes > 0
@@ -105,7 +106,7 @@ public static class CliApp
         return ExitCode.Success;
     }
 
-    private static int Clean(CliContext context, TimeSpan keepUsedWithin, bool confirmed)
+    private static int Clean(CliContext context, TimeSpan keepUsedWithin, bool confirmed, bool showAll)
     {
         var plan = CreatePlan(context, keepUsedWithin);
         if (plan.RemovableBytes == 0)
@@ -114,7 +115,7 @@ public static class CliApp
             return ExitCode.Success;
         }
 
-        ShowPlan(context, plan);
+        ShowPlan(context, plan, showAll ? int.MaxValue : PreviewLength);
         if (!confirmed)
         {
             if (context.AskUser is null)
@@ -134,20 +135,20 @@ public static class CliApp
         return Delete(context, plan);
     }
 
-    private static void ShowPlan(CliContext context, NuGetPlan plan)
+    private static void ShowPlan(CliContext context, NuGetPlan plan, int maxPackages)
     {
         foreach (var packages in plan.Packages.Where(p => p.Removable.Count > 0))
         {
             context.Output.WriteLine($"NuGet packages  {packages.Folder}");
             context.Output.WriteLine($"  {ByteSize.Format(packages.RemovableBytes)} in {packages.Removable.Count} old versions that weren't used recently");
-            foreach (var (package, size) in packages.Removable.Take(PreviewLength))
+            foreach (var (package, size) in packages.Removable.Take(maxPackages))
             {
                 context.Output.WriteLine($"  {ByteSize.Format(size),10}  {package.Id} {package.Version}");
             }
 
-            if (packages.Removable.Count > PreviewLength)
+            if (packages.Removable.Count > maxPackages)
             {
-                context.Output.WriteLine($"  ... and {packages.Removable.Count - PreviewLength} more");
+                context.Output.WriteLine($"  ... and {packages.Removable.Count - maxPackages} more (--all lists them)");
             }
 
             WarnAboutAccessTimes(context, packages.Folder);
