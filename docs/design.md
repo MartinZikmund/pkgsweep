@@ -87,13 +87,13 @@ pkgsweep roots add|remove|list|scan
 pkgsweep schedule daily|weekly|monthly|off|status [--when-free-below 50GB]
 ```
 
-`--free` stops once enough space is freed. It removes the stale HTTP cache first because that costs nothing, then the least recently used packages.
+`--free` stops once enough space is freed. It removes the stale HTTP cache first because that costs nothing, then npm's old downloads, then the least recently used packages and `npx` tools.
 
 ### For scripts and AI agents
 
 - `--json` on every command. Standard output contains only JSON, and messages go to standard error. The format has a version number.
 - Without a terminal, or with `--json`, pkgsweep never prompts.
-- `status --json` says whether a cleanup is worth running.
+- `status --json` says whether a cleanup is worth running, which means that at least 1 GB can go.
 - The repo includes a short skill file that explains when to run pkgsweep and how to read the result.
 
 | Exit code | Meaning |

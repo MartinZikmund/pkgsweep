@@ -141,8 +141,13 @@ public sealed class CliAppTests
     public void Clean_NothingToDo_IsSuccess()
     {
         Run("clean", "--yes");
+        _output.GetStringBuilder().Clear();
 
         Assert.AreEqual(ExitCode.Success, Run("clean", "--yes"));
+
+        StringAssert.Contains(_output.ToString(), "Nothing to clean.");
+        Assert.DoesNotContain("Freed", _output.ToString());
+        Assert.AreEqual(ExitCode.Incomplete, Run("clean", "--yes", "--free", "1GB"));
     }
 
     [TestMethod]

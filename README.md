@@ -27,8 +27,11 @@ pkgsweep status                    # how big each cache is and how much can go
 pkgsweep clean                     # preview what would be deleted, and why
 pkgsweep clean --yes               # delete it
 pkgsweep clean --free 20GB --yes   # stop once 20 GB has been freed
+pkgsweep status --json             # for scripts and AI agents
 pkgsweep schedule weekly           # clean up automatically
 ```
+
+AI agents can use the [pkgsweep skill](skills/pkgsweep/SKILL.md), which explains when to run it and how to read the result.
 
 The full plan is in the [v1 design](docs/design.md). Ideas for later versions are in the [issues](https://github.com/MartinZikmund/pkgsweep/issues).
 

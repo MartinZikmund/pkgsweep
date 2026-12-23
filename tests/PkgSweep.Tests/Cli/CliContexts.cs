@@ -10,6 +10,7 @@ internal static class CliContexts
         new(_ => null, Path.Combine(root, "home"), Path.Combine(root, ".npmrc"), null, Path.Combine(root, "npm")),
         new(_ => null, Path.Combine(root, "home"), Path.Combine(root, "data")),
         new(Path.Combine(root, "projects.json")),
+        Path.Combine(root, "cleanup.lock"),
         new FixedTime(now),
         output,
         error,
