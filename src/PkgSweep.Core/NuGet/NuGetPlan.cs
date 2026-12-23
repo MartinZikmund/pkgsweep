@@ -26,8 +26,7 @@ public sealed record NuGetPlan(IReadOnlyList<PackagesPlan> Packages, IReadOnlyLi
         var packages = GlobalPackagesFolder.Scan(folder, cancellationToken);
         var selected = FallbackRule.SelectRemovable(packages, now, keepUsedWithin);
         var stats = new FolderStats[selected.Count];
-        ParallelOptions options = new() { CancellationToken = cancellationToken, MaxDegreeOfParallelism = Environment.ProcessorCount };
-        Parallel.For(0, selected.Count, options, i => stats[i] = FolderStats.Measure(selected[i].Path));
+        DiskWork.ForEach(Enumerable.Range(0, selected.Count), i => stats[i] = FolderStats.Measure(selected[i].Path), cancellationToken);
 
         // A build without a restore reads a package's libraries but not its metadata, so check every file.
         var removable = selected.Zip(stats)

@@ -42,7 +42,7 @@ public static class HttpCacheFolder
     {
         var freed = 0L;
         var failed = 0;
-        Parallel.ForEach(files, file =>
+        DiskWork.ForEach(files, file =>
         {
             try
             {

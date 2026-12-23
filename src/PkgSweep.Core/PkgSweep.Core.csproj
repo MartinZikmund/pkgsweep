@@ -5,4 +5,7 @@
   <ItemGroup>
     <PackageReference Include="NuGet.Versioning" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PkgSweep.Tests" />
+  </ItemGroup>
 </Project>

@@ -31,13 +31,9 @@ public static class PackageRemover
 
         var trash = Directory.CreateDirectory(Path.Combine(root, TrashFolderName));
         ConcurrentBag<SkippedPackage> skipped = [];
-        Parallel.ForEach(items, (package, loop) =>
+        DiskWork.ForEach(items, package =>
         {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                loop.Stop();
-            }
-            else if (TryMoveToTrash(package, trash.FullName) is { } reason)
+            if (!cancellationToken.IsCancellationRequested && TryMoveToTrash(package, trash.FullName) is { } reason)
             {
                 skipped.Add(new(package, reason));
             }
@@ -45,7 +41,7 @@ public static class PackageRemover
 
         var moved = trash.GetDirectories();
         var freed = 0L;
-        Parallel.ForEach(moved, folder => Interlocked.Add(ref freed, FolderDeleter.Delete(folder)));
+        DiskWork.ForEach(moved, folder => Interlocked.Add(ref freed, FolderDeleter.Delete(folder)));
         DeleteIfEmpty(trash.FullName);
 
         cancellationToken.ThrowIfCancellationRequested();

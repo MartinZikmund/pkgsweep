@@ -35,9 +35,8 @@ public readonly record struct FolderStats(long Size, DateTimeOffset LastAccess)
     {
         DirectoryInfo root = new(folder);
         var total = root.EnumerateFiles().Sum(f => f.Length);
-        ParallelOptions options = new() { CancellationToken = cancellationToken, MaxDegreeOfParallelism = Environment.ProcessorCount };
         EnumerationOptions skipLinks = new() { AttributesToSkip = FileAttributes.ReparsePoint };
-        Parallel.ForEach(root.EnumerateDirectories("*", skipLinks), options, child => Interlocked.Add(ref total, Measure(child.FullName).Size));
+        DiskWork.ForEach(root.EnumerateDirectories("*", skipLinks), child => Interlocked.Add(ref total, Measure(child.FullName).Size), cancellationToken);
         return total;
     }
 }

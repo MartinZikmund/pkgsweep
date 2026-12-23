@@ -18,9 +18,8 @@ public static class GlobalPackagesFolder
         }
 
         ConcurrentBag<CachedPackage> packages = [];
-        ParallelOptions options = new() { CancellationToken = cancellationToken, MaxDegreeOfParallelism = Environment.ProcessorCount };
 
-        Parallel.ForEach(new DirectoryInfo(root).EnumerateDirectories("*", SkipLinks), options, idFolder =>
+        DiskWork.ForEach(new DirectoryInfo(root).EnumerateDirectories("*", SkipLinks), idFolder =>
         {
             if (idFolder.Name.StartsWith('.'))
             {
@@ -34,7 +33,7 @@ public static class GlobalPackagesFolder
                     packages.Add(Read(idFolder.Name, version, versionFolder));
                 }
             }
-        });
+        }, cancellationToken);
 
         return [.. packages];
     }
