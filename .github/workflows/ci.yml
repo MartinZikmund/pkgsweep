@@ -30,7 +30,8 @@ jobs:
       - name: Test
         run: dotnet test
 
+  # The version starts with "v" like a release tag, so this tests what a release does.
   package:
     uses: ./.github/workflows/package.yml
     with:
-      version: 0.0.0-ci.${{ github.run_number }}
+      version: v0.0.0-ci.${{ github.run_number }}
