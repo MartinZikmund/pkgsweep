@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using PkgSweep.Core;
 using PkgSweep.Core.Npm;
 using PkgSweep.Core.NuGet;
@@ -7,6 +9,7 @@ using PkgSweep.Core.Projects;
 namespace PkgSweep.Cli;
 
 /// <summary>Everything the commands need from the outside world.</summary>
+/// <param name="LockFile">Held while deleting, so only one cleanup runs at a time.</param>
 /// <param name="SuggestRoots">Finds folders that probably hold the user's projects.</param>
 /// <param name="AskUser">Reads an answer, or null when nobody is there to answer.</param>
 public sealed record CliContext(
@@ -14,6 +17,7 @@ public sealed record CliContext(
     NpmLocations Npm,
     OtherCaches Others,
     ProjectStore Projects,
+    string LockFile,
     TimeProvider Time,
     TextWriter Output,
     TextWriter Error,
@@ -33,8 +37,13 @@ public static class CliApp
 {
     private const int DefaultDays = 30;
     private const int PreviewLength = 20;
+    private const long WorthCleaningBytes = 1L << 30;
     private const string HowToAddRoots = "pkgsweep doesn't know your projects, so it keeps the latest versions. Run 'pkgsweep roots add <folder>' to keep what they need instead.";
     private static readonly TimeSpan SearchInterval = TimeSpan.FromDays(7);
+
+    /// <summary>Long enough to look at a preview and then delete without searching twice.</summary>
+    private static readonly TimeSpan SearchIntervalWithoutAccessTimes = TimeSpan.FromMinutes(10);
+
     private static readonly string[] Cleanable = ["nuget", "npm"];
 
     public static int Run(string[] args, CliContext context)
@@ -88,31 +97,78 @@ public static class CliApp
             }
         });
 
+        Option<string> free = new("--free") { Description = "Stop once this much is freed, for example 20GB." };
+        free.Validators.Add(result =>
+        {
+            if (result.Tokens is [var token] && !ByteSize.TryParse(token.Value, out _))
+            {
+                result.AddError($"--free doesn't understand '{token.Value}'. Use a size like 500MB or 20GB.");
+            }
+        });
+        Option<bool> json = new("--json") { Description = "Write JSON for scripts and AI agents, and never ask.", Recursive = true };
+
         Command status = new("status", "Show how big each cache is and how much can go.");
-        status.SetAction(_ => Status(context));
+        status.SetAction(result => result.GetValue(json) ? StatusAsJson(context) : Status(context));
 
-        Command clean = new("clean", "Show what can be deleted, and delete it once confirmed.") { days, yes, all, only };
-        clean.SetAction(result => Clean(context, TimeSpan.FromDays(result.GetValue(days)), result.GetValue(yes), result.GetValue(all), SplitNames(result.GetValue(only))));
+        Command clean = new("clean", "Show what can be deleted, and delete it once confirmed.") { days, yes, all, only, free };
+        clean.SetAction(result => Clean(context, new(
+            TimeSpan.FromDays(result.GetValue(days)),
+            result.GetValue(yes),
+            result.GetValue(all) ? int.MaxValue : PreviewLength,
+            SplitNames(result.GetValue(only)),
+            ByteSize.TryParse(result.GetValue(free), out var bytes) ? bytes : null,
+            result.GetValue(json))));
 
-        return new("Cleans package caches without deleting packages you still use.") { status, clean, CreateRootsCommand(context) };
+        return new("Cleans package caches without deleting packages you still use.") { status, clean, CreateRootsCommand(context, json), json };
     }
 
     private static string[] SplitNames(string? names) =>
         names?.ToLowerInvariant().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? Cleanable;
 
-    private static Command CreateRootsCommand(CliContext context)
+    private static Command CreateRootsCommand(CliContext context, Option<bool> json)
     {
         Argument<string[]> folders = new("folder") { Description = "A folder with your projects, at any depth.", Arity = ArgumentArity.OneOrMore };
         Command add = new("add", "Search a folder for projects from now on.") { folders };
-        add.SetAction(result => AddRoots(context, result.GetValue(folders)!));
+        add.SetAction(result => Run(result, c => AddRoots(c, result.GetValue(folders)!)));
         Command remove = new("remove", "Stop searching a folder.") { folders };
-        remove.SetAction(result => RemoveRoots(context, result.GetValue(folders)!));
+        remove.SetAction(result => Run(result, c => RemoveRoots(c, result.GetValue(folders)!)));
         Command list = new("list", "Show the folders and how many projects they hold.");
-        list.SetAction(_ => ListRoots(context));
+        list.SetAction(result => Run(result, c => result.GetValue(json) ? ExitCode.Success : ListRoots(c)));
         Command scan = new("scan", "Search all folders for projects now.");
-        scan.SetAction(_ => ScanRoots(context));
+        scan.SetAction(result => Run(result, ScanRoots));
         return new("roots", "Choose where your projects are, so pkgsweep keeps the packages they need.") { add, remove, list, scan };
+
+        int Run(ParseResult result, Func<CliContext, int> action)
+        {
+            if (!result.GetValue(json))
+            {
+                return action(context);
+            }
+
+            var exitCode = action(ForJson(context));
+            if (exitCode == ExitCode.Success)
+            {
+                var saved = context.Projects.Load();
+                WriteJson(context, new RootsReport(
+                    JsonReports.FormatVersion,
+                    saved.Roots,
+                    saved.Projects.Count,
+                    CountActive(context, saved.Projects),
+                    saved.LastSearch,
+                    saved.Roots.Count == 0 ? context.SuggestRoots() : null), JsonReports.Default.RootsReport);
+            }
+
+            return exitCode;
+        }
     }
+
+    /// <summary>Keeps standard output free for the JSON, and never asks.</summary>
+    private static CliContext ForJson(CliContext context) => context with { Output = context.Error, AskUser = null };
+
+    private static void WriteJson<T>(CliContext context, T report, JsonTypeInfo<T> type) => context.Output.WriteLine(JsonSerializer.Serialize(report, type));
+
+    private static int CountActive(CliContext context, IEnumerable<ProjectInfo> projects) =>
+        projects.Count(p => context.Time.GetUtcNow() - p.LastActive <= TimeSpan.FromDays(DefaultDays));
 
     private static int AddRoots(CliContext context, string[] folders)
     {
@@ -169,10 +225,9 @@ public static class CliApp
     private static int ScanRoots(CliContext context)
     {
         var projects = UpdateProjects(context, searchAfter: TimeSpan.Zero);
-        var active = projects.Count(p => context.Time.GetUtcNow() - p.LastActive <= TimeSpan.FromDays(DefaultDays));
         if (context.Projects.Load().Roots.Count > 0)
         {
-            context.Output.WriteLine($"Found {projects.Count} projects, {active} active in the last {DefaultDays} days.");
+            context.Output.WriteLine($"Found {projects.Count} projects, {CountActive(context, projects)} active in the last {DefaultDays} days.");
         }
 
         return ExitCode.Success;
@@ -249,7 +304,7 @@ public static class CliApp
 
     private static int Status(CliContext context)
     {
-        var plan = CreatePlan(context, TimeSpan.FromDays(DefaultDays), Cleanable, searchEveryTime: false);
+        var plan = CreatePlan(context, TimeSpan.FromDays(DefaultDays), Cleanable, SearchInterval);
         foreach (var packages in plan.NuGet.Packages)
         {
             context.Output.WriteLine($"NuGet packages  {packages.Folder}");
@@ -288,45 +343,119 @@ public static class CliApp
         return ExitCode.Success;
     }
 
-    private static int Clean(CliContext context, TimeSpan activeWithin, bool confirmed, bool showAll, string[] caches)
+    private static int StatusAsJson(CliContext context)
     {
-        if (caches.Contains("nuget"))
+        var plan = CreatePlan(ForJson(context), TimeSpan.FromDays(DefaultDays), Cleanable, SearchInterval);
+        var caches = DescribeCaches(context, plan, maxItems: 0)
+            .Concat(context.Others.Find().Select(o => new CacheReport(o.Name.ToLowerInvariant().Replace(' ', '-'), o.Folder, HowToClean: o.HowToClean)))
+            .Select(c => c with { SizeBytes = FolderStats.MeasureSizeInParallel(c.Folder), Items = null });
+        WriteJson(
+            context,
+            new StatusReport(JsonReports.FormatVersion, plan.RemovableBytes >= WorthCleaningBytes, plan.RemovableBytes, plan.NuGet.KnowsProjects, [.. caches]),
+            JsonReports.Default.StatusReport);
+        return ExitCode.Success;
+    }
+
+    private static IEnumerable<CacheReport> DescribeCaches(CliContext context, CleanupPlan plan, int maxItems) =>
+    [
+        .. plan.NuGet.Packages.Select(p => new CacheReport(
+            "nuget-packages",
+            p.Folder,
+            RemovableBytes: p.RemovableBytes,
+            RemovableItems: p.Removable.Count,
+            ProtectedItems: p.ProtectedCount,
+            LeftoverBytes: p.LeftoverBytes > 0 ? p.LeftoverBytes : null,
+            AccessTimesRecorded: context.AreAccessTimesRecorded(p.Folder),
+            Items: [.. p.Removable.Take(maxItems).Select(r => new ItemReport(r.Package.Id, r.Package.Version.ToString(), r.Size, r.Package.LastUsed, r.Reason == RemovalReason.NotNeeded ? "not-needed" : "old-version"))])),
+        .. plan.NuGet.HttpCaches.Select(c => new CacheReport("nuget-http-cache", c.Folder, RemovableBytes: c.RemovableBytes, RemovableItems: c.Stale.Count)),
+        .. plan.Npm.Select(n => new CacheReport(
+            "npm",
+            n.Folder,
+            RemovableBytes: n.RemovableBytes,
+            RemovableItems: n.Files.Count + n.Tools.Count,
+            LeftoverBytes: n.LeftoverBytes > 0 ? n.LeftoverBytes : null,
+            AccessTimesRecorded: context.AreAccessTimesRecorded(n.Folder),
+            Items: [.. n.Tools.Take(maxItems).Select(t => new ItemReport(Path.GetFileName(t.Path), null, t.Size, t.LastUsed, "not-used-recently"))])),
+    ];
+
+    private static int Clean(CliContext context, CleanOptions options)
+    {
+        var messages = options.Json ? ForJson(context) : context;
+        if (options.Caches.Contains("nuget"))
         {
-            OfferRoots(context);
+            OfferRoots(messages);
         }
 
         // Without access times, only a fresh search protects the packages of new projects.
         var recorded = context.Locations.GetGlobalPackagesFolders().All(context.AreAccessTimesRecorded);
-        var plan = CreatePlan(context, activeWithin, caches, searchEveryTime: !recorded);
-        if (plan.RemovableBytes == 0)
+        var plan = CreatePlan(messages, options.ActiveWithin, options.Caches, recorded ? SearchInterval : SearchIntervalWithoutAccessTimes);
+        plan = options.Free is { } limit ? plan.LimitTo(limit) : plan;
+        if (!options.Json)
         {
-            foreach (var npm in plan.Npm)
-            {
-                ExplainWhatStays(context, npm);
-            }
-
-            context.Output.WriteLine("Nothing to clean.");
-            return ExitCode.Success;
+            ShowPlan(context, plan, options.MaxItems);
         }
 
-        ShowPlan(context, plan, showAll ? int.MaxValue : PreviewLength);
-        if (!confirmed)
+        if (options.Free > plan.RemovableBytes)
         {
-            if (context.AskUser is null)
-            {
-                context.Output.WriteLine("Nothing was deleted. Add --yes to delete.");
-                return ExitCode.Success;
-            }
-
-            context.Output.Write("Delete? [y/N] ");
-            if (context.AskUser()?.Trim().ToLowerInvariant() is not ("y" or "yes"))
-            {
-                context.Output.WriteLine("Nothing was deleted.");
-                return ExitCode.Success;
-            }
+            messages.Output.WriteLine($"Only {ByteSize.Format(plan.RemovableBytes)} can go, less than the {ByteSize.Format(options.Free.Value)} you asked for.");
         }
 
-        return Delete(context, plan);
+        var delete = plan.RemovableBytes > 0 && (options.Confirmed || Confirm(messages));
+        var (freed, skipped) = (0L, 0);
+        if (delete)
+        {
+            using var cleanupLock = TryLock(context.LockFile);
+            if (cleanupLock is null)
+            {
+                context.Error.WriteLine("Another cleanup is running. Nothing was deleted.");
+                return ExitCode.Failed;
+            }
+
+            (freed, skipped) = Delete(messages, plan);
+        }
+
+        if (options.Json)
+        {
+            WriteJson(
+                context,
+                new CleanReport(JsonReports.FormatVersion, delete, plan.RemovableBytes, freed, skipped, options.Free, plan.NuGet.KnowsProjects, [.. DescribeCaches(context, plan, options.MaxItems)]),
+                JsonReports.Default.CleanReport);
+        }
+
+        var missedTarget = (delete || options.Confirmed) && options.Free > freed;
+        return skipped > 0 || missedTarget ? ExitCode.Incomplete : ExitCode.Success;
+    }
+
+    private static bool Confirm(CliContext context)
+    {
+        if (context.AskUser is null)
+        {
+            context.Output.WriteLine("Nothing was deleted. Add --yes to delete.");
+            return false;
+        }
+
+        context.Output.Write("Delete? [y/N] ");
+        if (context.AskUser()?.Trim().ToLowerInvariant() is "y" or "yes")
+        {
+            return true;
+        }
+
+        context.Output.WriteLine("Nothing was deleted.");
+        return false;
+    }
+
+    /// <summary>Returns null when another cleanup holds the lock.</summary>
+    private static FileStream? TryLock(string file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        try
+        {
+            return new(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private static void ShowPlan(CliContext context, CleanupPlan plan, int maxPackages)
@@ -369,7 +498,7 @@ public static class CliApp
             context.Output.WriteLine($"  {ByteSize.Format(cache.RemovableBytes)} in {cache.Stale.Count} downloads NuGet no longer uses");
         }
 
-        foreach (var npm in plan.Npm)
+        foreach (var npm in plan.Npm.Where(n => n.RemovableBytes > 0 || n.UncheckedTools > 0 || !n.IsKnownFormat))
         {
             context.Output.WriteLine($"npm cache  {npm.Folder}");
             if (npm.LeftoverBytes > 0)
@@ -390,10 +519,10 @@ public static class CliApp
             ExplainWhatStays(context, npm);
         }
 
-        context.Output.WriteLine($"Total: {ByteSize.Format(plan.RemovableBytes)}");
+        context.Output.WriteLine(plan.RemovableBytes > 0 ? $"Total: {ByteSize.Format(plan.RemovableBytes)}" : "Nothing to clean.");
     }
 
-    private static int Delete(CliContext context, CleanupPlan plan)
+    private static (long Freed, int Skipped) Delete(CliContext context, CleanupPlan plan)
     {
         var freed = 0L;
         var skipped = 0;
@@ -437,20 +566,20 @@ public static class CliApp
         }
 
         context.Output.WriteLine($"Freed {ByteSize.Format(freed)}.");
-        return skipped > 0 ? ExitCode.Incomplete : ExitCode.Success;
+        return (freed, skipped);
     }
 
-    private static CleanupPlan CreatePlan(CliContext context, TimeSpan activeWithin, string[] caches, bool searchEveryTime)
+    private static CleanupPlan CreatePlan(CliContext context, TimeSpan activeWithin, string[] caches, TimeSpan searchAfter)
     {
         var now = context.Time.GetUtcNow();
         return new(
-            caches.Contains("nuget") ? CreateNuGetPlan(context, now, activeWithin, searchEveryTime) : new([], [], KnowsProjects: false),
+            caches.Contains("nuget") ? CreateNuGetPlan(context, now, activeWithin, searchAfter) : new([], [], KnowsProjects: false),
             caches.Contains("npm") ? [.. context.Npm.GetCacheFolders().Select(f => NpmPlan.Create(f, now, activeWithin, context.AreAccessTimesRecorded(f)))] : []);
     }
 
-    private static NuGetPlan CreateNuGetPlan(CliContext context, DateTimeOffset now, TimeSpan activeWithin, bool searchEveryTime)
+    private static NuGetPlan CreateNuGetPlan(CliContext context, DateTimeOffset now, TimeSpan activeWithin, TimeSpan searchAfter)
     {
-        var projects = UpdateProjects(context, searchEveryTime ? TimeSpan.Zero : SearchInterval);
+        var projects = UpdateProjects(context, searchAfter);
         foreach (var project in projects.Where(p => !p.IsReadable && now - p.LastActive <= activeWithin))
         {
             context.Output.WriteLine($"Can't read {project.ObjFolder}, so pkgsweep keeps the latest version of every package to be safe.");
@@ -480,8 +609,5 @@ public static class CliApp
         }
     }
 
-    private sealed record CleanupPlan(NuGetPlan NuGet, IReadOnlyList<NpmPlan> Npm)
-    {
-        public long RemovableBytes => NuGet.RemovableBytes + Npm.Sum(n => n.RemovableBytes);
-    }
+    private sealed record CleanOptions(TimeSpan ActiveWithin, bool Confirmed, int MaxItems, string[] Caches, long? Free, bool Json);
 }

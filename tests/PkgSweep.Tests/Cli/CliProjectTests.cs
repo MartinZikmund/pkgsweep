@@ -65,15 +65,18 @@ public sealed class CliProjectTests
     }
 
     [TestMethod]
-    public void Clean_WithoutAccessTimes_SearchesForNewProjectsEveryTime()
+    [DataRow(9, false)]
+    [DataRow(11, true)]
+    public void Clean_WithoutAccessTimes_SearchesAgainUnlessItJustDid(int minutesLater, bool searches)
     {
         Run("roots", "add", Code);
         Run("roots", "scan");
         ProjectFiles.Write(Path.Combine(Code, "New"), Now, "moq/2.0.0");
 
-        Run(["clean", "--yes"], accessTimesRecorded: false);
+        var later = CliContexts.Create(_root.Path, Now.AddMinutes(minutesLater), _output, _error, accessTimesRecorded: false);
+        CliApp.Run(["clean", "--yes"], later);
 
-        Assert.IsTrue(Directory.Exists(_latest));
+        Assert.AreEqual(searches, Directory.Exists(_latest));
     }
 
     [TestMethod]

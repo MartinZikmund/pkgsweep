@@ -75,7 +75,7 @@ npm records when an entry was stored, not when it was last used. The worst case 
 Searching whole drives takes minutes, so pkgsweep remembers every project it finds:
 
 - Known projects are rechecked on every run. This is one small file per project, `obj/project.nuget.cache`, which lists every package the project needs.
-- The search for new projects runs again before a cleanup if the last one is more than 7 days old. That matches the 7-day rule above, so a project created since the last search is still covered by the recent use of its packages. If the system doesn't record access times, that protection is missing, so pkgsweep searches before every cleanup instead.
+- The search for new projects runs again before a cleanup if the last one is more than 7 days old. That matches the 7-day rule above, so a project created since the last search is still covered by the recent use of its packages. If the system doesn't record access times, that protection is missing, so pkgsweep searches before every cleanup instead, unless the last search is less than 10 minutes old. That way, a preview followed by `--yes` searches only once.
 - If a root is unavailable, such as an unplugged drive, its last known references still count, and the output says so.
 
 ## Commands
@@ -87,13 +87,13 @@ pkgsweep roots add|remove|list|scan
 pkgsweep schedule daily|weekly|monthly|off|status [--when-free-below 50GB]
 ```
 
-`--free` stops once enough space is freed. It removes the stale HTTP cache first because that costs nothing, then the least recently used packages.
+`--free` stops once enough space is freed. It removes the stale HTTP cache first because that costs nothing, then npm's old downloads, then the least recently used packages and `npx` tools.
 
 ### For scripts and AI agents
 
 - `--json` on every command. Standard output contains only JSON, and messages go to standard error. The format has a version number.
 - Without a terminal, or with `--json`, pkgsweep never prompts.
-- `status --json` says whether a cleanup is worth running.
+- `status --json` says whether a cleanup is worth running, which means that at least 1 GB can go.
 - The repo includes a short skill file that explains when to run pkgsweep and how to read the result.
 
 | Exit code | Meaning |

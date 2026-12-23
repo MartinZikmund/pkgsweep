@@ -45,3 +45,5 @@ jobs:
           ./publish/pkgsweep clean
           ./publish/pkgsweep roots list | tee roots.txt
           grep -E '^[1-9][0-9]* projects' roots.txt
+          ./publish/pkgsweep status --json | node -e "const s = JSON.parse(require('fs').readFileSync(0)); console.log(s.version, s.caches.map(c => c.name).join())"
+          ./publish/pkgsweep clean --json --free 1MB | node -e "const c = JSON.parse(require('fs').readFileSync(0)); if (c.deleted) process.exit(1)"
