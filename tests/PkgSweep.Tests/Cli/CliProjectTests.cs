@@ -1,5 +1,4 @@
 using PkgSweep.Cli;
-using PkgSweep.Core.NuGet;
 using PkgSweep.Core.Projects;
 using PkgSweep.Tests.NuGet;
 using PkgSweep.Tests.Projects;
@@ -191,7 +190,6 @@ public sealed class CliProjectTests
 
     private int Run(string[] args, bool accessTimesRecorded, Func<string?>? askUser = null)
     {
-        NuGetLocations locations = new(_ => null, Path.Combine(_root.Path, "home"), Path.Combine(_root.Path, "NuGet.Config"), Path.Combine(_root.Path, "data"));
-        return CliApp.Run(args, new(locations, new(StoreFile), new FixedTime(Now), _output, _error, askUser, _ => accessTimesRecorded, () => _suggested));
+        return CliApp.Run(args, CliContexts.Create(_root.Path, Now, _output, _error, accessTimesRecorded) with { AskUser = askUser, SuggestRoots = () => _suggested });
     }
 }

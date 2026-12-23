@@ -38,9 +38,7 @@ public sealed record NuGetPlan(IReadOnlyList<PackagesPlan> Packages, IReadOnlyLi
             .Select(p => new RemovablePackage(p.First.Package with { LastUsed = Max(p.First.Package.LastUsed, p.Second.LastAccess) }, p.Second.Size, p.First.Reason))
             .OrderByDescending(p => p.Size)
             .ToList();
-        var trash = Path.Combine(folder, PackageRemover.TrashFolderName);
-        var leftover = Directory.Exists(trash) ? FolderStats.MeasureSizeInParallel(trash, cancellationToken) : 0;
-        return new(folder, packages.Count, packages.Count(p => p.Protection != PackageProtection.None), removable, leftover);
+        return new(folder, packages.Count, packages.Count(p => p.Protection != PackageProtection.None), removable, Trash.MeasureLeftover(folder, cancellationToken));
     }
 
     private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
