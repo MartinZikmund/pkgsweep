@@ -418,7 +418,7 @@ public static class CliApp
         {
             WriteJson(
                 context,
-                new CleanReport(JsonReports.FormatVersion, delete, plan.RemovableBytes, freed, skipped, options.Free, plan.NuGet.KnowsProjects, [.. DescribeCaches(context, plan, options.MaxItems)]),
+                new CleanReport(JsonReports.FormatVersion, delete, plan.RemovableBytes, freed, skipped, options.Free, options.Caches.Contains("nuget") ? plan.NuGet.KnowsProjects : null, [.. DescribeCaches(context, plan, options.MaxItems)]),
                 JsonReports.Default.CleanReport);
         }
 

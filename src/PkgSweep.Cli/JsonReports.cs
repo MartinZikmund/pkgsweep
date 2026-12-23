@@ -7,7 +7,8 @@ namespace PkgSweep.Cli;
 internal sealed record StatusReport(int Version, bool WorthCleaning, long RemovableBytes, bool KnowsProjects, IReadOnlyList<CacheReport> Caches);
 
 /// <param name="RequestedBytes">The value of --free.</param>
-internal sealed record CleanReport(int Version, bool Deleted, long RemovableBytes, long FreedBytes, int SkippedItems, long? RequestedBytes, bool KnowsProjects, IReadOnlyList<CacheReport> Caches);
+/// <param name="KnowsProjects">Null when NuGet isn't cleaned, because only NuGet's rules depend on projects.</param>
+internal sealed record CleanReport(int Version, bool Deleted, long RemovableBytes, long FreedBytes, int SkippedItems, long? RequestedBytes, bool? KnowsProjects, IReadOnlyList<CacheReport> Caches);
 
 /// <param name="SuggestedRoots">Folders that probably hold projects, when there are no roots yet.</param>
 internal sealed record RootsReport(int Version, IReadOnlyList<string> Roots, int Projects, int ActiveProjects, DateTimeOffset? LastSearch, IReadOnlyList<string>? SuggestedRoots);
