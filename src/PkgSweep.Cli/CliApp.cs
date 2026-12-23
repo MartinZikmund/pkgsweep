@@ -6,6 +6,7 @@ using PkgSweep.Core.Projects;
 namespace PkgSweep.Cli;
 
 /// <summary>Everything the commands need from the outside world.</summary>
+/// <param name="SuggestRoots">Finds folders that probably hold the user's projects.</param>
 /// <param name="AskUser">Reads an answer, or null when nobody is there to answer.</param>
 public sealed record CliContext(
     NuGetLocations Locations,
@@ -14,7 +15,8 @@ public sealed record CliContext(
     TextWriter Output,
     TextWriter Error,
     Func<string?>? AskUser,
-    Func<string, bool> AreAccessTimesRecorded);
+    Func<string, bool> AreAccessTimesRecorded,
+    Func<IReadOnlyList<string>> SuggestRoots);
 
 public static class ExitCode
 {
@@ -160,6 +162,44 @@ public static class CliApp
         return ExitCode.Success;
     }
 
+    /// <summary>Asks where the projects are the first time someone runs a cleanup in a terminal.</summary>
+    private static void OfferRoots(CliContext context)
+    {
+        var list = context.Projects.Load();
+        if (context.AskUser is null || list.Roots.Count > 0 || context.SuggestRoots() is not { Count: > 0 } suggested)
+        {
+            return;
+        }
+
+        context.Output.WriteLine("pkgsweep keeps the packages your projects need. Your projects seem to be in:");
+        foreach (var (index, folder) in suggested.Index())
+        {
+            context.Output.WriteLine($"  {index + 1}  {folder}");
+        }
+
+        context.Output.Write("Search these? [Enter = all, numbers = only those, n = none] ");
+        foreach (var folder in ChooseFolders(context.AskUser(), suggested))
+        {
+            list = list.AddRoot(folder);
+        }
+
+        context.Projects.Save(list);
+    }
+
+    private static IEnumerable<string> ChooseFolders(string? answer, IReadOnlyList<string> folders)
+    {
+        if (answer?.Trim().ToLowerInvariant() is "" or "y" or "yes")
+        {
+            return folders;
+        }
+
+        return (answer ?? "")
+            .Split([' ', ','], StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => int.TryParse(part, out var number) ? number : 0)
+            .Where(number => number >= 1 && number <= folders.Count)
+            .Select(number => folders[number - 1]);
+    }
+
     /// <summary>Rechecks the known projects, and searches for new ones if the last search is too long ago.</summary>
     private static IReadOnlyList<ProjectInfo> UpdateProjects(CliContext context, TimeSpan searchAfter)
     {
@@ -167,6 +207,11 @@ public static class CliApp
         if (list.Roots.Count == 0)
         {
             context.Output.WriteLine(HowToAddRoots);
+            if (context.SuggestRoots() is { Count: > 0 } suggested)
+            {
+                context.Output.WriteLine($"Folders that probably hold projects: {string.Join(", ", suggested)}");
+            }
+
             return [];
         }
 
@@ -216,6 +261,8 @@ public static class CliApp
 
     private static int Clean(CliContext context, TimeSpan activeWithin, bool confirmed, bool showAll)
     {
+        OfferRoots(context);
+
         // Without access times, only a fresh search protects the packages of new projects.
         var recorded = context.Locations.GetGlobalPackagesFolders().All(context.AreAccessTimesRecorded);
         var plan = CreatePlan(context, activeWithin, recorded ? SearchInterval : TimeSpan.Zero);

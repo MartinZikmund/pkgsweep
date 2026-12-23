@@ -4,7 +4,11 @@ internal static class FilePaths
 {
     public static StringComparer Comparer { get; } = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
-    public static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    public static string Normalize(string path)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        return full is [var drive, ':', ..] ? char.ToUpperInvariant(drive) + full[1..] : full;
+    }
 
     public static bool IsInside(string path, string folder)
     {

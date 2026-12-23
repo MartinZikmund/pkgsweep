@@ -39,4 +39,7 @@ jobs:
         run: |
           ./publish/pkgsweep --version
           ./publish/pkgsweep status
+          ./publish/pkgsweep roots add .
           ./publish/pkgsweep clean
+          ./publish/pkgsweep roots list | tee roots.txt
+          grep -E '^[1-9][0-9]* projects' roots.txt

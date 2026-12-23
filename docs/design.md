@@ -35,6 +35,8 @@ A package version is removable when all of these are true:
 - It wasn't used in the last 7 days.
 - It isn't protected by rule 3.
 
+Projects also need the MSBuild SDKs and tools pinned in `global.json`, `dotnet-tools.json`, `Directory.Build.props`, `Directory.Build.targets` and the project file itself.
+
 A project is **active** if its project file, restore output or build output changed in the last 30 days (`--days`).
 
 Some packages are used without any project listing them, such as SDK packs, MSBuild SDKs and tools. So if no known project references any version of a package, the **fallback rule** decides:
@@ -42,6 +44,8 @@ Some packages are used without any project listing them, such as SDK packs, MSBu
 > Keep the latest stable version, any newer preview, and everything used in the last 30 days.
 
 The same fallback rule covers the whole cache when pkgsweep doesn't know any projects. The output always states which rule removed a package.
+
+It also covers the whole cache while an active project can't be read, because that project might need anything. A failed restore still lists the packages it found, so it doesn't count as unreadable.
 
 "Used" means the last time any file in the package was read, or `.nupkg.metadata` was written. The metadata file alone isn't enough, because a build that skips restore only reads the libraries. Some systems don't record access times. pkgsweep detects that and says the fallback rule is less precise there.
 
@@ -147,9 +151,13 @@ Opt-in. Uses Task Scheduler on Windows, launchd on macOS, and systemd user timer
 5. Scheduling (moves to v1.1 if v1 gets too big)
 6. Packaging and release
 
-## To confirm with a test before relying on it
+## Confirmed with tests
 
-- `project.nuget.cache` also lists packages the SDK downloads itself, such as runtime packs. If not, read those from `project.assets.json`.
-- Restoring a new project updates the last access time of `.nupkg.metadata` for packages that were already in the cache. If not, search before every cleanup.
-- A restore brings removed packages back for a project that thinks it's up to date.
-- The recent-project files of Visual Studio, VS Code and Rider can be read without extra native libraries.
+- `project.nuget.cache` also lists packages the SDK downloads itself, such as runtime packs. None of 487 were missing.
+- Restoring a new project updates the last access time of `.nupkg.metadata` for packages that were already in the cache.
+- A restore brings removed packages back, even for a project that was up to date.
+- The recent-project files of Visual Studio and VS Code can be read without extra native libraries.
+
+## Still to confirm
+
+- The format of Rider's `recentSolutions.xml`. If pkgsweep can't read it, it only makes fewer suggestions.

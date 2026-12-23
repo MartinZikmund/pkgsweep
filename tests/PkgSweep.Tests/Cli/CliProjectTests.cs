@@ -14,6 +14,7 @@ public sealed class CliProjectTests
     private readonly TempFolder _root = new();
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
+    private string[] _suggested = [];
     private string _needed = null!;
     private string _latest = null!;
 
@@ -89,6 +90,35 @@ public sealed class CliProjectTests
     }
 
     [TestMethod]
+    [DataRow("", "code other")]
+    [DataRow("y", "code other")]
+    [DataRow("2", "other")]
+    [DataRow("1, 2", "code other")]
+    [DataRow("n", "")]
+    [DataRow("7", "")]
+    [DataRow(null, "")]
+    public void Clean_FirstTimeInATerminal_OffersLikelyFolders(string? answer, string expected)
+    {
+        _suggested = [Code, Directory.CreateDirectory(Path.Combine(_root.Path, "other")).FullName];
+        Queue<string?> answers = new([answer, "n"]);
+
+        Run(["clean"], accessTimesRecorded: true, () => answers.Dequeue());
+
+        Assert.AreEqual(expected, string.Join(' ', new ProjectStore(StoreFile).Load().Roots.Select(Path.GetFileName)));
+    }
+
+    [TestMethod]
+    public void Clean_Unattended_OnlyMentionsLikelyFolders()
+    {
+        _suggested = [Code];
+
+        Run("clean", "--yes");
+
+        StringAssert.Contains(_output.ToString(), Code);
+        Assert.IsEmpty(new ProjectStore(StoreFile).Load().Roots);
+    }
+
+    [TestMethod]
     public void Clean_WithADamagedProjectList_DeletesNothing()
     {
         Package("0.5.0");
@@ -159,9 +189,9 @@ public sealed class CliProjectTests
 
     private int Run(params string[] args) => Run(args, accessTimesRecorded: true);
 
-    private int Run(string[] args, bool accessTimesRecorded)
+    private int Run(string[] args, bool accessTimesRecorded, Func<string?>? askUser = null)
     {
         NuGetLocations locations = new(_ => null, Path.Combine(_root.Path, "home"), Path.Combine(_root.Path, "NuGet.Config"), Path.Combine(_root.Path, "data"));
-        return CliApp.Run(args, new(locations, new(StoreFile), new FixedTime(Now), _output, _error, null, _ => accessTimesRecorded));
+        return CliApp.Run(args, new(locations, new(StoreFile), new FixedTime(Now), _output, _error, askUser, _ => accessTimesRecorded, () => _suggested));
     }
 }

@@ -1,6 +1,7 @@
 using PkgSweep.Cli;
 using PkgSweep.Core;
 using PkgSweep.Core.NuGet;
+using PkgSweep.Core.Projects;
 
 var canAsk = !Console.IsInputRedirected && !Console.IsOutputRedirected;
 return CliApp.Run(args, new(
@@ -10,4 +11,5 @@ return CliApp.Run(args, new(
     Console.Out,
     Console.Error,
     canAsk ? Console.ReadLine : null,
-    AccessTimes.AreRecorded));
+    AccessTimes.AreRecorded,
+    RootSuggestions.ForCurrentUser));
