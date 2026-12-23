@@ -92,13 +92,13 @@ If a command fails, standard output stays empty. Check the [exit code](commands.
 | `folder` | Where it is |
 | `sizeBytes` | The size of the whole cache, only in `status` |
 | `removableBytes`, `removableItems` | What can go. Missing for caches pkgsweep only measures. |
-| `protectedItems` | Packages that always stay because they may not be downloadable again |
+| `protectedItems` | Packages that stay because they may not be downloadable again |
 | `leftoverBytes` | What an interrupted cleanup left behind. Part of `removableBytes`, but not of `removableItems`. |
 | `accessTimesRecorded` | If false, `lastUsed` means "installed" |
 | `howToClean` | How to clean a cache that pkgsweep only measures |
 | `items` | The 20 largest packages or `npx` tools, or all of them with `--all`. Only in `clean`. Downloads are counted, not listed. |
 
-Each item has a `name`, a `version` (not for `npx` tools), `sizeBytes`, `lastUsed` and a `reason`:
+Each item has a `name`, a `version` (not for `npx` tools), `sizeBytes`, `lastUsed` and a `reason`. With `--include-protected`, packages that may not be downloadable again also have `"protected": true`.
 
 | Reason | Meaning |
 |---|---|

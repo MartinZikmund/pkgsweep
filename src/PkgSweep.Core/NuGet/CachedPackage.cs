@@ -14,4 +14,8 @@ public sealed record CachedPackage(
     NuGetVersion Version,
     string Path,
     DateTimeOffset LastUsed,
-    PackageProtection Protection);
+    PackageProtection Protection)
+{
+    /// <summary>Whether the package may not be downloadable again.</summary>
+    public bool IsProtected => Protection != PackageProtection.None;
+}

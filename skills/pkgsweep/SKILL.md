@@ -26,6 +26,8 @@ Prefer to run step 4 while no build or restore is running.
 | `--days 30` | How recently a project or package must have been used to stay. |
 | `--all` | List every item in `items`, not just the 20 largest. The list can be long. |
 
+Never use `--include-protected` on your own. It deletes packages that may be gone for good, so the user has to ask for exactly that after seeing the preview.
+
 ## Cleaning regularly
 
 If caches keep filling the disk, suggest a schedule. Turn it on only when the user agrees, because it deletes without asking from then on:

@@ -29,7 +29,9 @@ The same applies to the whole cache while pkgsweep can't read an active project,
 
 ### Which packages can't be downloaded again?
 
-NuGet records where each package came from. Packages from a local folder, or without a known source, always stay. `status` shows how many there are.
+NuGet records where each package came from. Packages from a local folder, or without a known source, stay. `status` shows how many there are.
+
+If you're sure you don't need old versions of those either, `pkgsweep clean --include-protected` treats them like all others. Look at the preview first, because they may be gone for good.
 
 ## NuGet downloads
 
