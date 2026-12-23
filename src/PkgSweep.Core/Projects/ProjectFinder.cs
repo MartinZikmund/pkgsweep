@@ -17,8 +17,7 @@ public static class ProjectFinder
 
     public static ProjectSearchResult Find(IEnumerable<string> roots, CancellationToken cancellationToken = default)
     {
-        var comparer = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
-        var all = roots.Select(root => Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))).ToHashSet(comparer);
+        var all = roots.Select(FilePaths.Normalize).ToHashSet(FilePaths.Comparer);
         var available = all.Where(Directory.Exists).ToList();
         ConcurrentBag<string> found = [];
 
@@ -47,7 +46,7 @@ public static class ProjectFinder
             level = next;
         }
 
-        return new([.. found.Order(comparer)], [.. all.Except(available, comparer)]);
+        return new([.. found.Order(FilePaths.Comparer)], [.. all.Except(available, FilePaths.Comparer)]);
     }
 
     private static void AddProjects(string obj, ConcurrentBag<string> found)
@@ -65,7 +64,7 @@ public static class ProjectFinder
         }
     }
 
-    private static bool HasRestoreOutput(string folder) => File.Exists(Path.Combine(folder, ProjectReader.CacheFileName));
+    internal static bool HasRestoreOutput(string folder) => File.Exists(Path.Combine(folder, ProjectReader.CacheFileName));
 
     private static string[] GetFolders(string folder)
     {

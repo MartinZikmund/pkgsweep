@@ -50,7 +50,7 @@ public sealed class ProjectRuleTests
     }
 
     private static string Removable(IEnumerable<CachedPackage> packages, params ProjectInfo[] projects) =>
-        string.Join(' ', ProjectRule.SelectRemovable(packages, projects, Now, TimeSpan.FromDays(30)).Select(p => $"{p.Id}/{p.Version}").Order());
+        string.Join(' ', ProjectRule.SelectRemovable(packages, projects, Now, TimeSpan.FromDays(30)).Select(p => $"{p.Package.Id}/{p.Package.Version}").Order());
 
     private static CachedPackage Package(string key, int daysUnused = 365)
     {
