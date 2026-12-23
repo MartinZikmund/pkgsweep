@@ -17,6 +17,7 @@ public sealed class CliScheduleTests
     private readonly FakeScheduler _scheduler = new();
     private long _freeSpace = 100L << 30;
     private string _package = null!;
+    private string _executable = "/tools/pkgsweep";
 
     [TestInitialize]
     public void Initialize()
@@ -180,13 +181,46 @@ public sealed class CliScheduleTests
         Assert.AreEqual(LogFile, json.GetProperty("logFile").GetString());
     }
 
+    [TestMethod]
+    [DataRow("pkgsweep")]
+    [DataRow("pkgsweep.cmd")]
+    [DataRow("pkgsweep.exe")]
+    public void Schedule_AnInstalledTool_SurvivesUpdates(string command)
+    {
+        var tools = Path.Combine(_root.Path, "home", ".dotnet", "tools");
+        _executable = CreateFile(Path.Combine(tools, ".store", "pkgsweep", "1.0.0", "pkgsweep.any", "1.0.0", "tools", "any", "any", "pkgsweep"));
+        var stable = CreateFile(Path.Combine(tools, command));
+
+        Assert.AreEqual(ExitCode.Success, Run("schedule", "daily"));
+
+        Assert.AreEqual(stable, _scheduler.Command!.Executable);
+    }
+
+    [TestMethod]
+    public void Schedule_FromThePackageCache_AsksToInstallFirst()
+    {
+        _executable = CreateFile(Path.Combine(_root.Path, "home", ".nuget", "packages", "pkgsweep.any", "1.0.0", "tools", "any", "any", "pkgsweep"));
+
+        Assert.AreEqual(ExitCode.Failed, Run("schedule", "daily"));
+
+        Assert.IsNull(_scheduler.Installed);
+        StringAssert.Contains(_error.ToString(), "dotnet tool install -g pkgsweep");
+    }
+
+    private static string CreateFile(string file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "");
+        return file;
+    }
+
     private string LogFile => Path.Combine(_root.Path, "schedule.log");
 
     private int Run(params string[] args)
     {
         _output.GetStringBuilder().Clear();
         _error.GetStringBuilder().Clear();
-        ScheduleContext schedule = new(() => _scheduler, "/tools/pkgsweep", Path.Combine(_root.Path, "schedule.json"), LogFile, _ => _freeSpace);
+        ScheduleContext schedule = new(() => _scheduler, _executable, Path.Combine(_root.Path, "schedule.json"), LogFile, _ => _freeSpace);
         return CliApp.Run(args, CliContexts.Create(_root.Path, Now, _output, _error) with { Schedule = schedule });
     }
 
