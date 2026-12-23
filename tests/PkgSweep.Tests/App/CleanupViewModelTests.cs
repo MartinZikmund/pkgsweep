@@ -88,6 +88,7 @@ public sealed class CleanupViewModelTests
     }
 
     [TestMethod]
+    [Timeout(30_000, CooperativeCancellation = false)]
     public async Task Clean_MovesTheStorageBar_FromCanGoToFreed()
     {
         _app.WritePackage("moq", "1.0.0");
@@ -104,6 +105,7 @@ public sealed class CleanupViewModelTests
         };
 
         await viewModel.CleanCommand.ExecuteAsync(null);
+        await WaitUntilMeasuredAsync(viewModel);
 
         Assert.AreEqual((expected, 0, total), steps[^1]);
         Assert.AreEqual(0, GetBytes(viewModel, SegmentKind.Freed));
@@ -256,6 +258,15 @@ public sealed class CleanupViewModelTests
         Assert.IsTrue(viewModel.IsNothingToClean);
         Assert.IsFalse(viewModel.IsBusy);
         Assert.AreEqual("Your package caches take up 0 B.", viewModel.Subline);
+    }
+
+    /// <summary>The bar keeps the old sizes until then, and a cleanup doesn't wait for it.</summary>
+    private static async Task WaitUntilMeasuredAsync(CleanupViewModel viewModel)
+    {
+        while (viewModel.IsMeasuring)
+        {
+            await Task.Delay(5);
+        }
     }
 
     private static long GetBytes(CleanupViewModel viewModel, SegmentKind kind) => viewModel.Segments.SingleOrDefault(s => s.Kind == kind)?.Bytes ?? 0;
