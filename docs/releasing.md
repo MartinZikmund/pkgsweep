@@ -4,8 +4,8 @@ For maintainers. A version can't be replaced once it's on NuGet, so everything b
 
 ## Once
 
-1. **nuget.org:** [add a trusted publishing policy](https://www.nuget.org/account/trustedpublishing) with owner `MartinZikmund`, repository `pkgsweep`, workflow file `release.yml` and environment `release`.
-2. **GitHub:** create the environment `release` in the repository settings. Add yourself as a required reviewer, and add the secret `NUGET_USER` with your nuget.org user name (not the email).
+1. **nuget.org:** [add a trusted publishing policy](https://www.nuget.org/account/trustedpublishing) with owner `MartinZikmund`, repository `pkgsweep`, workflow file `release.yml` and environment `release`. Allow new packages and new versions of `pkgsweep` and `pkgsweep.*`; the second one covers the package of each platform.
+2. **GitHub:** create the environment `release` in the repository settings. Add yourself as a required reviewer, and add the secret `NUGET_USER` with the nuget.org user name of whoever created the policy (not the email). It can differ from the GitHub name.
 
 ## Each release
 
