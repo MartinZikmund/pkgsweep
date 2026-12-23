@@ -9,7 +9,7 @@ For maintainers. A version can't be replaced once it's on NuGet, so everything b
 
 ## Each release
 
-1. Check that CI is green on `main`.
+1. Check that CI is green on `main`, and that the README and `docs` describe what you're about to release.
 2. Tag it: `git tag v1.0.0 && git push origin v1.0.0`
 3. The [release workflow](https://github.com/MartinZikmund/pkgsweep/actions/workflows/release.yml) builds and tries all packages, and creates a **draft** release with the downloads. Check the draft.
 4. Approve the job "Publish to NuGet".
