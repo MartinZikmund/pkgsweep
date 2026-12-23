@@ -59,7 +59,7 @@ public sealed partial class CleanupGroup(GroupKind kind, string title, string de
             FromPackages(
                 GroupKind.NotNeeded,
                 "NuGet packages your projects don't need",
-                "No active project needs these versions."),
+                "No active project needs them."),
             FromPackages(
                 GroupKind.OldVersions,
                 plan.NuGet.KnowsProjects ? "Old versions of other NuGet packages" : "Old NuGet package versions",

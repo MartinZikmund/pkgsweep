@@ -29,4 +29,25 @@ public sealed record AppServices(
             AccessTimes.AreRecorded,
             RootSuggestions.ForCurrentUser);
     }
+
+    /// <summary>Keeps all caches and settings in one folder, to try the app without touching the real ones.</summary>
+    public static AppServices ForFolder(string folder, TimeProvider time, Func<string, bool> areAccessTimesRecorded, Func<IReadOnlyList<string>> suggestRoots)
+    {
+        var home = Path.Combine(folder, "home");
+        var data = Path.Combine(folder, "data");
+        ProjectStore projects = new(Path.Combine(folder, "projects.json"));
+        return new(
+            new(
+                new(_ => null, home, Path.Combine(folder, "NuGet.Config"), data),
+                new(_ => null, home, Path.Combine(folder, ".npmrc"), null, Path.Combine(folder, "npm")),
+                projects,
+                time,
+                areAccessTimesRecorded),
+            new(_ => null, home, data),
+            projects,
+            Path.Combine(folder, "cleanup.lock"),
+            time,
+            areAccessTimesRecorded,
+            suggestRoots);
+    }
 }

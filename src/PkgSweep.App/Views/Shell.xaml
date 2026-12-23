@@ -1,0 +1,39 @@
+<UserControl x:Class="PkgSweep.App.Views.Shell"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition />
+    </Grid.RowDefinitions>
+
+    <TitleBar x:Name="AppTitleBar" Title="pkgsweep">
+      <TitleBar.IconSource>
+        <BitmapIconSource ShowAsMonochrome="False" UriSource="ms-appx:///Assets/logo.png" />
+      </TitleBar.IconSource>
+    </TitleBar>
+
+    <NavigationView x:Name="Navigation"
+                    Grid.Row="1"
+                    CompactModeThresholdWidth="640"
+                    ExpandedModeThresholdWidth="800"
+                    IsBackButtonVisible="Collapsed"
+                    IsSettingsVisible="False"
+                    OpenPaneLength="200"
+                    SelectionChanged="OnSelectionChanged">
+      <NavigationView.MenuItems>
+        <NavigationViewItem x:Name="CleanupItem" AutomationProperties.AutomationId="NavCleanup" Content="Cleanup">
+          <NavigationViewItem.Icon>
+            <FontIcon Glyph="&#xEA99;" />
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
+        <NavigationViewItem x:Name="ProjectsItem" AutomationProperties.AutomationId="NavProjects" Content="Projects">
+          <NavigationViewItem.Icon>
+            <FontIcon Glyph="&#xE8B7;" />
+          </NavigationViewItem.Icon>
+        </NavigationViewItem>
+      </NavigationView.MenuItems>
+      <Frame x:Name="ContentFrame" />
+    </NavigationView>
+  </Grid>
+</UserControl>

@@ -1,0 +1,91 @@
+<Page x:Class="PkgSweep.App.Views.ProjectsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:PkgSweep.App.Views"
+      xmlns:vm="using:PkgSweep.App.ViewModels">
+  <ScrollViewer>
+    <StackPanel Style="{StaticResource PagePanelStyle}">
+      <StackPanel Spacing="4">
+        <TextBlock AutomationProperties.HeadingLevel="Level1" Style="{StaticResource TitleTextBlockStyle}" Text="Projects" />
+        <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                   Text="pkgsweep looks for .NET projects in these folders and keeps the NuGet packages that active ones need. A project is active if you worked on it in the last 30 days."
+                   TextWrapping="Wrap" />
+      </StackPanel>
+
+      <InfoBar Title="Something went wrong"
+               AutomationProperties.AutomationId="ProjectsError"
+               IsClosable="False"
+               IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+               Message="{x:Bind ViewModel.Error, Mode=OneWay}"
+               Severity="Error"
+               Visibility="{x:Bind local:Ui.ShowIf(ViewModel.HasError), Mode=OneWay}" />
+
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button AutomationProperties.AutomationId="AddFolder"
+                Command="{x:Bind ViewModel.AddCommand}"
+                Content="Add folder"
+                Style="{StaticResource AccentButtonStyle}" />
+        <Button AutomationProperties.AutomationId="SearchProjects"
+                Command="{x:Bind ViewModel.SearchCommand}"
+                Content="Search again"
+                Visibility="{x:Bind local:Ui.ShowIf(ViewModel.HasRoots), Mode=OneWay}" />
+        <TextBlock Margin="8,0,0,0"
+                   VerticalAlignment="Center"
+                   Style="{StaticResource SecondaryTextStyle}"
+                   Text="{x:Bind ViewModel.LastSearchText, Mode=OneWay}" />
+      </StackPanel>
+
+      <ItemsRepeater ItemsSource="{x:Bind ViewModel.Roots, Mode=OneWay}" Visibility="{x:Bind local:Ui.ShowIf(ViewModel.HasRoots), Mode=OneWay}">
+        <ItemsRepeater.Layout>
+          <StackLayout Spacing="4" />
+        </ItemsRepeater.Layout>
+        <ItemsRepeater.ItemTemplate>
+          <DataTemplate x:DataType="vm:RootItem">
+            <Grid Style="{StaticResource CardStyle}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <FontIcon FontSize="20" Glyph="&#xE8B7;" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{x:Bind Folder}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Folder}" />
+                <TextBlock Style="{StaticResource SecondaryTextStyle}" Text="{x:Bind Description}" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="2"
+                      AutomationProperties.Name="{x:Bind local:ProjectsPage.GetRemoveName(Folder)}"
+                      Click="OnRemove"
+                      CommandParameter="{x:Bind}"
+                      Content="Remove" />
+            </Grid>
+          </DataTemplate>
+        </ItemsRepeater.ItemTemplate>
+      </ItemsRepeater>
+
+      <StackPanel Spacing="8" Visibility="{x:Bind local:Ui.ShowIf(ViewModel.HasSuggestions), Mode=OneWay}">
+        <TextBlock AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Suggested folders" />
+        <ItemsRepeater ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}">
+          <ItemsRepeater.Layout>
+            <StackLayout Spacing="4" />
+          </ItemsRepeater.Layout>
+          <ItemsRepeater.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Grid Style="{StaticResource CardStyle}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock VerticalAlignment="Center" Text="{x:Bind}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind}" />
+                <Button Grid.Column="1"
+                        AutomationProperties.HelpText="{x:Bind}"
+                        Click="OnAddSuggestion"
+                        CommandParameter="{x:Bind}"
+                        Content="Add" />
+              </Grid>
+            </DataTemplate>
+          </ItemsRepeater.ItemTemplate>
+        </ItemsRepeater>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Page>

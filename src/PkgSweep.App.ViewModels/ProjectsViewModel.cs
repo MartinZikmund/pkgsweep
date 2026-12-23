@@ -34,6 +34,12 @@ public sealed partial class ProjectsViewModel(AppServices services, Func<Task<st
     [ObservableProperty]
     public partial string LastSearchText { get; private set; } = "";
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    public partial string Error { get; private set; } = "";
+
+    public bool HasError => Error.Length > 0;
+
     public bool HasRoots => Roots.Count > 0;
 
     public bool HasSuggestions => Suggestions.Count > 0;
@@ -69,11 +75,24 @@ public sealed partial class ProjectsViewModel(AppServices services, Func<Task<st
     }
 
     [RelayCommand]
-    private Task AddSuggestionAsync(string folder) => changeProjects(list => list.AddRoot(folder));
+    private Task AddSuggestionAsync(string folder) => ChangeAsync(list => list.AddRoot(folder));
 
     [RelayCommand]
-    private Task RemoveAsync(RootItem root) => changeProjects(list => list.RemoveRoot(root.Folder) ?? list);
+    private Task RemoveAsync(RootItem root) => ChangeAsync(list => list.RemoveRoot(root.Folder) ?? list);
 
     [RelayCommand]
-    private Task SearchAsync() => changeProjects(list => list with { LastSearch = null });
+    private Task SearchAsync() => ChangeAsync(list => list with { LastSearch = null });
+
+    private async Task ChangeAsync(Func<ProjectList, ProjectList> change)
+    {
+        Error = "";
+        try
+        {
+            await changeProjects(change);
+        }
+        catch (Exception e) when (Errors.IsExpected(e))
+        {
+            Error = Errors.GetMessage(e);
+        }
+    }
 }

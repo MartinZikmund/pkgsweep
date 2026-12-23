@@ -37,21 +37,11 @@ internal sealed class AppFixture : IDisposable
 
     public void Dispose() => _root.Dispose();
 
-    public AppServices CreateServices() => new(
-        new(
-            new(_ => null, Path.Combine(_root.Path, "home"), Path.Combine(_root.Path, "NuGet.Config"), Path.Combine(_root.Path, "data")),
-            new(_ => null, Path.Combine(_root.Path, "home"), Path.Combine(_root.Path, ".npmrc"), null, Npm.Folder),
-            Projects,
-            Time,
-            _ => true),
-        new(_ => null, Path.Combine(_root.Path, "home"), Path.Combine(_root.Path, "data")),
-        Projects,
-        LockFile,
-        Time,
-        _ => true,
-        () => SuggestedRoots);
+    public AppServices CreateServices() => AppServices.ForFolder(_root.Path, Time, _ => true, () => SuggestedRoots);
 
     public string WritePackage(string id, string version) => PackageFiles.Write(Packages, id, version, accessed: Old, written: Old);
+
+    public void DamageProjects() => File.WriteAllText(Path.Combine(_root.Path, "projects.json"), "not json");
 
     public string CreateFolder(string name) => Directory.CreateDirectory(Path.Combine(_root.Path, name)).FullName;
 

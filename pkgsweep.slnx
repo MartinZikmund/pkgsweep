@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/PkgSweep.App.ViewModels/PkgSweep.App.ViewModels.csproj" />
+    <Project Path="src/PkgSweep.App/PkgSweep.App.csproj" />
     <Project Path="src/PkgSweep.Cli/PkgSweep.Cli.csproj" />
     <Project Path="src/PkgSweep.Core/PkgSweep.Core.csproj" />
   </Folder>

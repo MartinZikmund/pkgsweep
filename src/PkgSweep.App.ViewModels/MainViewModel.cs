@@ -29,7 +29,7 @@ public sealed class MainViewModel : ObservableObject
         {
             await Projects.LoadSuggestionsAsync();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (Errors.IsExpected(e))
         {
             // Suggestions are optional, and the scan reports a damaged project list.
         }

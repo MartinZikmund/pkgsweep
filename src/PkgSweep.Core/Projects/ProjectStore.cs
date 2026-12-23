@@ -66,7 +66,7 @@ public sealed class ProjectStore(string file)
         }
         catch (Exception e) when (e is JsonException or IndexOutOfRangeException or ArgumentOutOfRangeException)
         {
-            throw new InvalidDataException($"The project list {file} is damaged. Delete it and add your folders again with 'pkgsweep roots add'.", e);
+            throw new InvalidDataException($"The project list {file} is damaged. Delete it and add your folders again.", e);
         }
     }
 

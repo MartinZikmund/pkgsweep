@@ -28,10 +28,27 @@ public sealed record ConfirmRequest(long Bytes, IReadOnlyList<string> Groups)
     public string SizeText => ByteSize.Format(Bytes);
 }
 
-/// <summary>One part of the storage bar.</summary>
-/// <param name="IsRemovable">Whether this is what the next cleanup deletes.</param>
-public sealed record StorageSegment(string Name, long Bytes, bool IsRemovable)
+public enum SegmentKind
 {
+    Freed,
+    CanGo,
+    NuGet,
+    Npm,
+    Other,
+}
+
+/// <summary>One part of the storage bar.</summary>
+public sealed record StorageSegment(SegmentKind Kind, long Bytes)
+{
+    public string Name => Kind switch
+    {
+        SegmentKind.Freed => "Freed",
+        SegmentKind.CanGo => "Can go",
+        SegmentKind.NuGet => "NuGet",
+        SegmentKind.Npm => "npm",
+        _ => "Other tools",
+    };
+
     public string SizeText => ByteSize.Format(Bytes);
 }
 
@@ -59,9 +76,13 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
     private CancellationTokenSource? _cleanup;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsScanning), nameof(IsCleaning), nameof(IsReady), nameof(IsNothingToClean), nameof(Headline), nameof(Subline))]
+    [NotifyPropertyChangedFor(nameof(IsScanning), nameof(IsCleaning), nameof(IsReady), nameof(IsBusy), nameof(IsNothingToClean), nameof(Headline), nameof(Subline))]
     [NotifyCanExecuteChangedFor(nameof(CleanCommand), nameof(RefreshCommand), nameof(StopCommand))]
     public partial CleanupState State { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBusy), nameof(Subline))]
+    public partial bool IsMeasuring { get; private set; }
 
     /// <summary>What the scan is doing right now.</summary>
     [ObservableProperty]
@@ -76,7 +97,7 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
     [NotifyPropertyChangedFor(nameof(HasOthers))]
     public partial IReadOnlyList<OtherCacheItem> Others { get; private set; } = [];
 
-    /// <summary>Empty until all caches are measured.</summary>
+    /// <summary>Empty until all caches are measured. A new scan keeps the old sizes until it has new ones.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TotalBytes), nameof(Subline), nameof(HasSegments))]
     public partial IReadOnlyList<StorageSegment> Segments { get; private set; } = [];
@@ -115,6 +136,8 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
 
     public bool IsReady => State == CleanupState.Ready;
 
+    public bool IsBusy => IsScanning || IsMeasuring || IsCleaning;
+
     public bool IsNothingToClean => IsReady && Groups.Count == 0;
 
     public bool HasNotice => Notice is not null;
@@ -127,7 +150,7 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
 
     public long TotalBytes => Segments.Sum(s => s.Bytes);
 
-    public string CleanText => $"Clean {ByteSize.Format(SelectedBytes)}";
+    public string CleanText => SelectedBytes == 0 ? "Clean" : $"Clean {ByteSize.Format(SelectedBytes)}";
 
     public string Headline => State switch
     {
@@ -135,6 +158,7 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
         CleanupState.Cleaning => $"{ByteSize.Format(FreedBytes)} freed",
         CleanupState.Failed => "Can't check the caches",
         _ when Groups.Count == 0 => "Nothing to clean",
+        _ when SelectedBytes == 0 => "Nothing selected",
         _ => $"{ByteSize.Format(SelectedBytes)} can go",
     };
 
@@ -144,7 +168,8 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
         CleanupState.Cleaning when IsStopping => "Finishing the packages in progress. The rest stays in the cache.",
         CleanupState.Cleaning => "You can keep working. Packages in use are skipped.",
         CleanupState.Failed => "",
-        _ when !HasSegments => "Measuring the caches",
+        _ when IsMeasuring => "Measuring the caches",
+        _ when _sizes is null => "",
         _ => $"Your package caches take up {ByteSize.Format(TotalBytes)}.",
     };
 
@@ -231,7 +256,6 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
             _plan = scan.Plan;
             _planTime = services.Time.GetUtcNow();
             _sizes = null;
-            Segments = [];
             NeedsProjects = scan.Projects.Roots.Count == 0;
             Notes = scan.Notes;
             ShowGroups(CleanupGroup.Create(scan.Plan));
@@ -245,29 +269,30 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
         {
             // A newer scan or a cleanup takes over.
         }
-        catch (Exception e) when (IsExpected(e))
+        catch (Exception e) when (Errors.IsExpected(e))
         {
-            Fail(e.InnerException ?? e);
+            Fail(e);
         }
     }
 
     private async Task MeasureAsync(CleanupPlan plan, CancellationToken cancellationToken)
     {
+        IsMeasuring = true;
         try
         {
             _sizes = await Task.Run(() => Measure(plan, cancellationToken), cancellationToken);
             Others = _sizes.Others;
             UpdateSelection();
         }
-        catch (Exception e) when (e is OperationCanceledException || IsExpected(e))
+        catch (Exception e) when (e is OperationCanceledException || Errors.IsExpected(e))
         {
             // The sizes are only for information, so the cleanup works without them.
         }
+        finally
+        {
+            IsMeasuring = false;
+        }
     }
-
-    /// <summary>Whether the message alone tells the user what went wrong.</summary>
-    private static bool IsExpected(Exception e) => e is IOException or UnauthorizedAccessException or InvalidDataException
-        || (e is AggregateException all && all.InnerExceptions.All(IsExpected));
 
     private void Fail(Exception e)
     {
@@ -275,7 +300,7 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
         _sizes = null;
         Segments = [];
         ShowGroups([]);
-        Notice = new(NoticeKind.Error, "Something went wrong", e.Message);
+        Notice = new(NoticeKind.Error, "Something went wrong", Errors.GetMessage(e));
         State = CleanupState.Failed;
     }
 
@@ -362,7 +387,7 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
         UpdateSegments(freed: 0);
     }
 
-    /// <summary>Shrinks the part that can go as a cleanup frees it.</summary>
+    /// <summary>Keeps the total during a cleanup, so the bar shows how the part that can go shrinks.</summary>
     private void UpdateSegments(long freed)
     {
         if (_sizes is null)
@@ -372,10 +397,11 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
 
         StorageSegment[] segments =
         [
-            new("Can go", Math.Max(_selected.NuGet + _selected.Npm - freed, 0), IsRemovable: true),
-            new("NuGet", Math.Max(_sizes.NuGet - _selected.NuGet, 0), IsRemovable: false),
-            new("npm", Math.Max(_sizes.Npm - _selected.Npm, 0), IsRemovable: false),
-            new("Other tools", _sizes.Others.Sum(o => o.Bytes), IsRemovable: false),
+            new(SegmentKind.Freed, freed),
+            new(SegmentKind.CanGo, Math.Max(_selected.NuGet + _selected.Npm - freed, 0)),
+            new(SegmentKind.NuGet, Math.Max(_sizes.NuGet - _selected.NuGet, 0)),
+            new(SegmentKind.Npm, Math.Max(_sizes.Npm - _selected.Npm, 0)),
+            new(SegmentKind.Other, _sizes.Others.Sum(o => o.Bytes)),
         ];
         Segments = [.. segments.Where(s => s.Bytes > 0)];
     }
@@ -406,11 +432,12 @@ public sealed partial class CleanupViewModel(AppServices services, Func<ConfirmR
 
             var result = await work;
             FreedBytes = result.FreedBytes;
+            UpdateSegments(FreedBytes);
             return Describe(result, stop.IsCancellationRequested);
         }
-        catch (Exception e) when (IsExpected(e))
+        catch (Exception e) when (Errors.IsExpected(e))
         {
-            return new(NoticeKind.Error, "The cleanup stopped early", (e.InnerException ?? e).Message);
+            return new(NoticeKind.Error, "The cleanup stopped early", Errors.GetMessage(e));
         }
         finally
         {

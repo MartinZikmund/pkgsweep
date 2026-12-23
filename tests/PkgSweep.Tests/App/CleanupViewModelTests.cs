@@ -42,8 +42,8 @@ public sealed class CleanupViewModelTests
 
         var viewModel = await CreateAsync();
 
-        Assert.AreEqual(viewModel.SelectedBytes, viewModel.Segments.Single(s => s.IsRemovable).Bytes);
-        Assert.AreEqual(FolderStats.Measure(kept).Size, viewModel.Segments.Single(s => s.Name == "NuGet").Bytes);
+        Assert.AreEqual(viewModel.SelectedBytes, GetBytes(viewModel, SegmentKind.CanGo));
+        Assert.AreEqual(FolderStats.Measure(kept).Size, GetBytes(viewModel, SegmentKind.NuGet));
         Assert.AreEqual(viewModel.Segments.Sum(s => s.Bytes), viewModel.TotalBytes);
     }
 
@@ -84,6 +84,43 @@ public sealed class CleanupViewModelTests
         Assert.AreEqual(NoticeKind.Success, viewModel.Notice?.Kind);
         Assert.AreEqual(CleanupState.Ready, viewModel.State);
         Assert.IsEmpty(viewModel.Groups);
+        Assert.IsFalse(viewModel.CleanCommand.CanExecute(null));
+    }
+
+    [TestMethod]
+    public async Task Clean_MovesTheStorageBar_FromCanGoToFreed()
+    {
+        _app.WritePackage("moq", "1.0.0");
+        _app.WritePackage("moq", "2.0.0");
+        var viewModel = await CreateAsync();
+        var (total, expected) = (viewModel.TotalBytes, viewModel.SelectedBytes);
+        List<(long Freed, long CanGo, long Total)> steps = [];
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(viewModel.Segments) && viewModel.IsCleaning)
+            {
+                steps.Add((GetBytes(viewModel, SegmentKind.Freed), GetBytes(viewModel, SegmentKind.CanGo), viewModel.TotalBytes));
+            }
+        };
+
+        await viewModel.CleanCommand.ExecuteAsync(null);
+
+        Assert.AreEqual((expected, 0, total), steps[^1]);
+        Assert.AreEqual(0, GetBytes(viewModel, SegmentKind.Freed));
+        Assert.AreEqual(total - expected, viewModel.TotalBytes);
+    }
+
+    [TestMethod]
+    public async Task NothingSelected_IsNotTheSameAsNothingToClean()
+    {
+        _app.WriteOldDownload(5000);
+        var viewModel = await CreateAsync();
+
+        viewModel.Groups.Single().IsSelected = false;
+
+        Assert.AreEqual("Nothing selected", viewModel.Headline);
+        Assert.AreEqual("Clean", viewModel.CleanText);
+        Assert.IsFalse(viewModel.IsNothingToClean);
         Assert.IsFalse(viewModel.CleanCommand.CanExecute(null));
     }
 
@@ -177,15 +214,28 @@ public sealed class CleanupViewModelTests
     [TestMethod]
     public async Task Refresh_ExplainsWhatWentWrong()
     {
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(_app.LockFile)!, "projects.json"), "not json");
+        _app.DamageProjects();
 
         var viewModel = await CreateAsync();
 
         Assert.AreEqual(CleanupState.Failed, viewModel.State);
         Assert.AreEqual(NoticeKind.Error, viewModel.Notice?.Kind);
+        Assert.Contains("damaged", viewModel.Notice!.Text);
         Assert.IsFalse(viewModel.CleanCommand.CanExecute(null));
         Assert.IsTrue(viewModel.RefreshCommand.CanExecute(null));
     }
+
+    [TestMethod]
+    public async Task EmptyCaches_AreDoneMeasuring()
+    {
+        var viewModel = await CreateAsync();
+
+        Assert.IsTrue(viewModel.IsNothingToClean);
+        Assert.IsFalse(viewModel.IsBusy);
+        Assert.AreEqual("Your package caches take up 0 B.", viewModel.Subline);
+    }
+
+    private static long GetBytes(CleanupViewModel viewModel, SegmentKind kind) => viewModel.Segments.SingleOrDefault(s => s.Kind == kind)?.Bytes ?? 0;
 
     private async Task<CleanupViewModel> CreateAsync()
     {

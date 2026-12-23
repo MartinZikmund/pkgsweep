@@ -1,0 +1,22 @@
+<Project Sdk="Uno.Sdk">
+  <PropertyGroup>
+    <TargetFramework />
+    <TargetFrameworks>net11.0-desktop</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <UnoSingleProject>true</UnoSingleProject>
+    <UnoFeatures>SkiaRenderer</UnoFeatures>
+    <!-- Hot Reload works without it, and its overlay covers the app -->
+    <UnoDisableHotDesign>true</UnoDisableHotDesign>
+    <ApplicationTitle>pkgsweep</ApplicationTitle>
+    <ApplicationId>io.github.martinzikmund.pkgsweep.app</ApplicationId>
+    <ApplicationPublisher>Martin Zikmund</ApplicationPublisher>
+    <Description>Cleans NuGet and npm caches without deleting the packages your projects still need.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <UnoIcon Include="..\..\assets\logo.svg" />
+    <Content Include="..\..\assets\logo-48.png" Link="Assets\logo.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PkgSweep.App.ViewModels\PkgSweep.App.ViewModels.csproj" />
+  </ItemGroup>
+</Project>

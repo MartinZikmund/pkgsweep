@@ -91,6 +91,19 @@ public sealed class ProjectsViewModelTests
         Assert.IsFalse(main.Projects.Roots.Single().IsAvailable);
     }
 
+    [TestMethod]
+    public async Task Add_ExplainsWhatWentWrong_WhenTheListIsDamaged()
+    {
+        _picked = _app.CreateFolder("dev");
+        _app.DamageProjects();
+        var main = await CreateAsync();
+
+        await main.Projects.AddCommand.ExecuteAsync(null);
+
+        Assert.Contains("damaged", main.Projects.Error);
+        Assert.IsEmpty(main.Projects.Roots);
+    }
+
     private async Task<MainViewModel> CreateAsync()
     {
         MainViewModel main = new(_app.CreateServices(), _ => Task.FromResult(false), () => Task.FromResult(_picked));
