@@ -26,12 +26,19 @@ public sealed record NpmPlan(string Folder, bool IsKnownFormat, IReadOnlyList<Ca
     }
 
     /// <summary>Deletes what's in the plan and returns the freed bytes and the number of items it had to skip.</summary>
-    public (long FreedBytes, int Skipped) Remove()
+    /// <param name="onFreed">Called from several threads with the size of each deleted item.</param>
+    /// <param name="cancellationToken">Stops the cleanup early. Items it didn't reach stay and don't count as skipped.</param>
+    public (long FreedBytes, int Skipped) Remove(Action<long>? onFreed = null, CancellationToken cancellationToken = default)
     {
-        var (freedFiles, skipped) = FileRemover.Remove(Folder, Files);
+        var (freedFiles, skipped) = FileRemover.Remove(Folder, Files, onFreed, cancellationToken);
         Trash trash = new(Folder, DriveGuard.For(Folder));
         foreach (var tool in Tools)
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
             try
             {
                 if (Measure(tool.Path).LastUsed > tool.LastUsed)
@@ -48,7 +55,7 @@ public sealed record NpmPlan(string Folder, bool IsKnownFormat, IReadOnlyList<Ca
             }
         }
 
-        var (freedTools, left) = trash.Empty();
+        var (freedTools, left) = trash.Empty(onFreed, cancellationToken);
         return (freedFiles + freedTools, skipped + left);
     }
 

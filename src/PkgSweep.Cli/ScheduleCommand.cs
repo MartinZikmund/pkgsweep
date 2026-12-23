@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Globalization;
+using PkgSweep.Core;
 using PkgSweep.Core.Scheduling;
 
 namespace PkgSweep.Cli;

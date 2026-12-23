@@ -161,6 +161,18 @@ public sealed class NpmCacheTests
         Assert.IsTrue(Directory.Exists(tool));
     }
 
+    [TestMethod]
+    public void Remove_DeletesNothing_WhenAlreadyStopped()
+    {
+        var old = _npm.Write("old", Old);
+        var tool = _npm.WriteTool("0123456789abcdef", Old);
+
+        var result = Plan().Remove(cancellationToken: new(canceled: true));
+
+        Assert.AreEqual((0L, 0), result);
+        Assert.IsTrue(File.Exists(old.Index) && File.Exists(old.Content) && Directory.Exists(tool));
+    }
+
     private NpmPlan Plan() => NpmPlan.Create(_root.Path, new(Now), TimeSpan.FromDays(30), accessTimesRecorded: true);
 
     private void AssertRemovable(params string[] expected)

@@ -38,15 +38,10 @@ public static class ExitCode
 
 public static class CliApp
 {
-    private const int DefaultDays = 30;
+    private static readonly int DefaultDays = CleanupPlanner.DefaultActiveWithin.Days;
     private const int PreviewLength = 20;
     private const long WorthCleaningBytes = 1L << 30;
     private const string HowToAddRoots = "pkgsweep doesn't know your projects, so it keeps the latest versions. Run 'pkgsweep roots add <folder>' to keep what they need instead.";
-    private static readonly TimeSpan SearchInterval = TimeSpan.FromDays(7);
-
-    /// <summary>Long enough to look at a preview and then delete without searching twice.</summary>
-    private static readonly TimeSpan SearchIntervalWithoutAccessTimes = TimeSpan.FromMinutes(10);
-
     private static readonly string[] Cleanable = ["nuget", "npm"];
 
     public static int Run(string[] args, CliContext context)
@@ -298,8 +293,7 @@ public static class CliApp
     /// <summary>Rechecks the known projects, and searches for new ones if the last search is too long ago.</summary>
     private static IReadOnlyList<ProjectInfo> UpdateProjects(CliContext context, TimeSpan searchAfter)
     {
-        var list = context.Projects.Load();
-        if (list.Roots.Count == 0)
+        if (context.Projects.Load().Roots.Count == 0)
         {
             context.Output.WriteLine(HowToAddRoots);
             if (context.SuggestRoots() is { Count: > 0 } suggested)
@@ -310,14 +304,7 @@ public static class CliApp
             return [];
         }
 
-        var now = context.Time.GetUtcNow();
-        if (list.LastSearch is not { } last || now - last >= searchAfter)
-        {
-            context.Output.WriteLine("Searching for projects. This can take a minute...");
-        }
-
-        var update = ProjectCatalog.Update(list, now, searchAfter);
-        context.Projects.Save(update.List);
+        var update = CreatePlanner(context).UpdateProjects(searchAfter, () => context.Output.WriteLine("Searching for projects. This can take a minute..."));
         foreach (var root in update.UnavailableRoots)
         {
             context.Output.WriteLine($"{root} isn't available, so pkgsweep uses what it knew about the projects there.");
@@ -328,7 +315,7 @@ public static class CliApp
 
     private static int Status(CliContext context)
     {
-        var plan = CreatePlan(context, TimeSpan.FromDays(DefaultDays), Cleanable, SearchInterval);
+        var plan = CreatePlan(context, new(), CleanupPlanner.SearchInterval);
         foreach (var packages in plan.NuGet.Packages)
         {
             context.Output.WriteLine($"NuGet packages  {packages.Folder}");
@@ -369,7 +356,7 @@ public static class CliApp
 
     private static int StatusAsJson(CliContext context)
     {
-        var plan = CreatePlan(ForJson(context), TimeSpan.FromDays(DefaultDays), Cleanable, SearchInterval);
+        var plan = CreatePlan(ForJson(context), new(), CleanupPlanner.SearchInterval);
         var caches = DescribeCaches(context, plan, maxItems: 0)
             .Concat(context.Others.Find().Select(o => new CacheReport(o.Name.ToLowerInvariant().Replace(' ', '-'), o.Folder, HowToClean: o.HowToClean)))
             .Select(c => c with { SizeBytes = FolderStats.MeasureSizeInParallel(c.Folder), Items = null });
@@ -410,9 +397,8 @@ public static class CliApp
             OfferRoots(messages);
         }
 
-        // Without access times, only a fresh search protects the packages of new projects.
-        var recorded = context.Locations.GetGlobalPackagesFolders().All(context.AreAccessTimesRecorded);
-        var plan = CreatePlan(messages, options.ActiveWithin, options.Caches, recorded ? SearchInterval : SearchIntervalWithoutAccessTimes, options.IncludeProtected);
+        PlanOptions planOptions = new(options.Caches.Contains("nuget"), options.Caches.Contains("npm"), options.ActiveWithin, options.IncludeProtected);
+        var plan = CreatePlan(messages, planOptions, CreatePlanner(context).SearchIntervalBeforeCleanup);
         plan = options.Free is { } limit ? plan.LimitTo(limit) : plan;
         if (!options.Json)
         {
@@ -428,7 +414,7 @@ public static class CliApp
         var (freed, skipped) = (0L, 0);
         if (delete)
         {
-            using var cleanupLock = TryLock(context.LockFile);
+            using var cleanupLock = CleanupLock.TryTake(context.LockFile);
             if (cleanupLock is null)
             {
                 context.Error.WriteLine("Another cleanup is running. Nothing was deleted.");
@@ -466,20 +452,6 @@ public static class CliApp
 
         context.Output.WriteLine("Nothing was deleted.");
         return false;
-    }
-
-    /// <summary>Returns null when another cleanup holds the lock.</summary>
-    private static FileStream? TryLock(string file)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        try
-        {
-            return new(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        }
-        catch (IOException)
-        {
-            return null;
-        }
     }
 
     private static void ShowPlan(CliContext context, CleanupPlan plan, int maxPackages)
@@ -553,68 +525,47 @@ public static class CliApp
 
     private static (long Freed, int Skipped) Delete(CliContext context, CleanupPlan plan)
     {
-        var freed = 0L;
-        var skipped = 0;
-        foreach (var packages in plan.NuGet.Packages)
+        var result = plan.Execute();
+        foreach (var packages in result.Packages)
         {
-            var result = PackageRemover.Remove(packages.Folder, packages.Removable.Select(p => p.Package));
-            freed += result.FreedBytes;
-            skipped += result.Skipped.Count + result.LeftInTrash;
-            if (result.LeftInTrash > 0)
+            if (packages.LeftInTrash > 0)
             {
-                context.Output.WriteLine($"{result.LeftInTrash} packages are out of the cache but not fully deleted, because the drive was too slow or files were in use. Run 'pkgsweep clean' later to finish.");
+                context.Output.WriteLine($"{packages.LeftInTrash} packages are out of the cache but not fully deleted, because the drive was too slow or files were in use. Run 'pkgsweep clean' later to finish.");
             }
 
-            foreach (var (package, reason) in result.Skipped)
+            foreach (var (package, reason) in packages.Skipped)
             {
                 var explanation = reason == SkipReason.InUse ? "in use" : "used just now";
                 context.Output.WriteLine($"Skipped {package.Id} {package.Version}: {explanation}");
             }
         }
 
-        foreach (var cache in plan.NuGet.HttpCaches)
+        foreach (var cache in result.HttpCaches.Where(c => c.Skipped > 0))
         {
-            var (freedBytes, failed) = FileRemover.Remove(cache.Folder, cache.Stale);
-            freed += freedBytes;
-            skipped += failed;
-            if (failed > 0)
-            {
-                context.Output.WriteLine($"Skipped {failed} files in {cache.Folder}: in use, or the drive was too slow");
-            }
+            context.Output.WriteLine($"Skipped {cache.Skipped} files in {cache.Folder}: in use, or the drive was too slow");
         }
 
-        foreach (var npm in plan.Npm)
+        foreach (var npm in result.Npm.Where(n => n.Skipped > 0))
         {
-            var (freedBytes, notDeleted) = npm.Remove();
-            freed += freedBytes;
-            skipped += notDeleted;
-            if (notDeleted > 0)
-            {
-                context.Output.WriteLine($"Skipped {notDeleted} items in {npm.Folder}: in use, or the drive was too slow");
-            }
+            context.Output.WriteLine($"Skipped {npm.Skipped} items in {npm.Folder}: in use, or the drive was too slow");
         }
 
-        context.Output.WriteLine($"Freed {ByteSize.Format(freed)}.");
-        return (freed, skipped);
+        context.Output.WriteLine($"Freed {ByteSize.Format(result.FreedBytes)}.");
+        return (result.FreedBytes, result.SkippedItems);
     }
 
-    private static CleanupPlan CreatePlan(CliContext context, TimeSpan activeWithin, string[] caches, TimeSpan searchAfter, bool includeProtected = false)
-    {
-        var now = context.Time.GetUtcNow();
-        return new(
-            caches.Contains("nuget") ? CreateNuGetPlan(context, now, activeWithin, searchAfter, includeProtected) : new([], [], KnowsProjects: false),
-            caches.Contains("npm") ? [.. context.Npm.GetCacheFolders().Select(f => NpmPlan.Create(f, now, activeWithin, context.AreAccessTimesRecorded(f)))] : []);
-    }
+    private static CleanupPlanner CreatePlanner(CliContext context) => new(context.Locations, context.Npm, context.Projects, context.Time, context.AreAccessTimesRecorded);
 
-    private static NuGetPlan CreateNuGetPlan(CliContext context, DateTimeOffset now, TimeSpan activeWithin, TimeSpan searchAfter, bool includeProtected)
+    private static CleanupPlan CreatePlan(CliContext context, PlanOptions options, TimeSpan searchAfter)
     {
-        var projects = UpdateProjects(context, searchAfter);
-        foreach (var project in projects.Where(p => !p.IsReadable && now - p.LastActive <= activeWithin))
+        var projects = options.NuGet ? UpdateProjects(context, searchAfter) : [];
+        var activeWithin = options.ActiveWithin ?? CleanupPlanner.DefaultActiveWithin;
+        foreach (var project in projects.Where(p => !p.IsReadable && context.Time.GetUtcNow() - p.LastActive <= activeWithin))
         {
             context.Output.WriteLine($"Can't read {project.ObjFolder}, so pkgsweep keeps the latest version of every package to be safe.");
         }
 
-        return NuGetPlan.Create(context.Locations, projects, now, activeWithin, includeProtected);
+        return CreatePlanner(context).Create(projects, options);
     }
 
     private static void ExplainWhatStays(CliContext context, NpmPlan npm)

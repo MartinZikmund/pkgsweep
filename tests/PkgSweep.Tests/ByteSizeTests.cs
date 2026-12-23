@@ -1,6 +1,6 @@
-using PkgSweep.Cli;
+using PkgSweep.Core;
 
-namespace PkgSweep.Tests.Cli;
+namespace PkgSweep.Tests;
 
 [TestClass]
 public sealed class ByteSizeTests

@@ -17,12 +17,14 @@ public sealed record RemovalResult(int Removed, long FreedBytes, IReadOnlyList<S
 public static class PackageRemover
 {
     /// <summary>
-    /// Moves each package into a trash folder first, so NuGet never sees half a package, then deletes the trash.
+    /// Moves each package into a trash folder before deleting it, so NuGet never sees half a package.
     /// </summary>
-    public static RemovalResult Remove(string root, IEnumerable<CachedPackage> packages, CancellationToken cancellationToken = default) =>
-        Remove(root, packages, DriveGuard.For(root), cancellationToken);
+    /// <param name="onFreed">Called from several threads with the size of each deleted package.</param>
+    /// <param name="cancellationToken">Stops the cleanup early. Packages it didn't reach stay in the cache.</param>
+    public static RemovalResult Remove(string root, IEnumerable<CachedPackage> packages, Action<long>? onFreed = null, CancellationToken cancellationToken = default) =>
+        Remove(root, packages, DriveGuard.For(root), onFreed, cancellationToken);
 
-    internal static RemovalResult Remove(string root, IEnumerable<CachedPackage> packages, DriveGuard guard, CancellationToken cancellationToken = default)
+    internal static RemovalResult Remove(string root, IEnumerable<CachedPackage> packages, DriveGuard guard, Action<long>? onFreed = null, CancellationToken cancellationToken = default)
     {
         root = FilePaths.Normalize(root);
         var items = packages.ToList();
@@ -33,21 +35,35 @@ public static class PackageRemover
 
         Trash trash = new(root, guard);
         ConcurrentBag<SkippedPackage> skipped = [];
+        var removed = 0;
+        var freed = 0L;
         DiskWork.ForEach(items, package =>
         {
-            if (!cancellationToken.IsCancellationRequested && TryMoveToTrash(package, trash) is { } reason)
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (TryMoveToTrash(package, trash, out var trashed) is { } reason)
             {
                 skipped.Add(new(package, reason));
+                return;
             }
+
+            Interlocked.Increment(ref removed);
+            var bytes = trash.Delete(trashed!);
+            Interlocked.Add(ref freed, bytes);
+            onFreed?.Invoke(bytes);
         });
 
-        var (freed, left) = trash.Empty();
-        cancellationToken.ThrowIfCancellationRequested();
-        return new(items.Count - skipped.Count, freed, [.. skipped], left);
+        // Finishes what this or an earlier run couldn't delete.
+        var (leftover, left) = trash.Empty(onFreed, cancellationToken);
+        return new(removed, freed + leftover, [.. skipped], left);
     }
 
-    private static SkipReason? TryMoveToTrash(CachedPackage package, Trash trash)
+    private static SkipReason? TryMoveToTrash(CachedPackage package, Trash trash, out DirectoryInfo? trashed)
     {
+        trashed = null;
         try
         {
             if (GlobalPackagesFolder.GetLastUsed(new(package.Path)) > package.LastUsed || FolderStats.Measure(package.Path).LastAccess > package.LastUsed)
@@ -55,7 +71,7 @@ public static class PackageRemover
                 return SkipReason.UsedSinceScan;
             }
 
-            trash.Add(package.Path);
+            trashed = trash.Add(package.Path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

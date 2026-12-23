@@ -5,15 +5,14 @@ using PkgSweep.Core.NuGet;
 using PkgSweep.Core.Projects;
 using PkgSweep.Core.Scheduling;
 
-var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "pkgsweep");
 var canShowLogo = args.Length == 0 && !Console.IsOutputRedirected && Console.WindowWidth > Logo.Width;
 var canAsk = !Console.IsInputRedirected && !Console.IsOutputRedirected;
 return CliApp.Run(args, new(
     NuGetLocations.ForCurrentUser(),
     NpmLocations.ForCurrentUser(),
     OtherCaches.ForCurrentUser(),
-    new(Path.Combine(dataFolder, "projects.json")),
-    Path.Combine(dataFolder, "cleanup.lock"),
+    new(UserFiles.Projects),
+    UserFiles.CleanupLock,
     TimeProvider.System,
     Console.Out,
     Console.Error,
@@ -23,8 +22,8 @@ return CliApp.Run(args, new(
     new(
         Schedulers.ForCurrentUser,
         Environment.ProcessPath!,
-        Path.Combine(dataFolder, "schedule.json"),
-        Path.Combine(dataFolder, "schedule.log"),
+        Path.Combine(UserFiles.Folder, "schedule.json"),
+        Path.Combine(UserFiles.Folder, "schedule.log"),
         folder => new DriveInfo(folder).AvailableFreeSpace),
     canShowLogo ? SetColor : null));
 

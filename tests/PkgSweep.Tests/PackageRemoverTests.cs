@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using PkgSweep.Core;
 using PkgSweep.Core.NuGet;
 using PkgSweep.Tests.NuGet;
@@ -105,6 +106,37 @@ public sealed class PackageRemoverTests
         Assert.IsFalse(Directory.Exists(folder));
         Assert.AreEqual(0, PackageRemover.Remove(_root.Path, []).LeftInTrash);
         Assert.IsEmpty(Directory.GetFileSystemEntries(_root.Path));
+    }
+
+    [TestMethod]
+    public void Remove_ReportsWhatItFreesAlongTheWay()
+    {
+        PackageFiles.Write(_root.Path, "moq", "1.0.0");
+        PackageFiles.Write(_root.Path, "serilog", "1.0.0");
+        ConcurrentBag<long> reported = [];
+
+        var result = PackageRemover.Remove(_root.Path, Scan("1.0.0"), reported.Add);
+
+        Assert.HasCount(2, reported);
+        Assert.AreEqual(result.FreedBytes, reported.Sum());
+    }
+
+    [TestMethod]
+    public void Remove_KeepsEveryPackageItDidNotReach_WhenStopped()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            PackageFiles.Write(_root.Path, $"package{i}", "1.0.0");
+        }
+
+        using CancellationTokenSource stop = new();
+        var result = PackageRemover.Remove(_root.Path, Scan("1.0.0"), _ => stop.Cancel(), stop.Token);
+
+        Assert.IsGreaterThan(0, result.Removed);
+        Assert.IsLessThan(50, result.Removed);
+        Assert.HasCount(50 - result.Removed, GlobalPackagesFolder.Scan(_root.Path));
+        Assert.AreEqual(0, result.LeftInTrash);
+        Assert.IsEmpty(result.Skipped);
     }
 
     [TestMethod]

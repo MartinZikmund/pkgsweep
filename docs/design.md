@@ -105,9 +105,13 @@ pkgsweep schedule daily|weekly|monthly|off|status [--when-free-below 50GB]
 
 ## Deleting
 
+Several packages at a time, each in three steps:
+
 1. Check the package's last use again, in case a build started in the meantime.
 2. Rename the version folder into a trash folder on the same drive. The package disappears in one step, so NuGet never sees half a package.
-3. Delete the trash in parallel. If the process is stopped, the next run finishes the job.
+3. Delete it from the trash. If the process is killed, the next run finishes the job.
+
+A cleanup that's stopped finishes the packages it's working on, and the rest stay in the cache.
 
 On Windows the rename fails if any file in the folder is open, so packages used by a running build are skipped and reported. macOS and Linux allow the rename, and there step 1 and the 7-day rule are the protection.
 
