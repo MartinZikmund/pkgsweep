@@ -1,0 +1,121 @@
+name: Package
+
+# Builds the NuGet packages and downloads for all platforms, then installs and tries them.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Package version. A leading "v" is ignored.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  build:
+    name: build ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-latest }
+          - { rid: win-arm64, os: windows-11-arm }
+          # An older Ubuntu, so the result also runs on older distributions.
+          - { rid: linux-x64, os: ubuntu-22.04 }
+          - { rid: linux-arm64, os: ubuntu-22.04-arm }
+          - { rid: osx-x64, os: macos-15-intel }
+          - { rid: osx-arm64, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    env:
+      RID: ${{ matrix.rid }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Pack
+        run: |
+          # Without -r, this also creates the main package, which points to the package of each platform.
+          if [ "$RID" = linux-x64 ]; then platform="-p:RuntimeIdentifiers=$RID"; else platform="-r $RID"; fi
+          dotnet pack src/PkgSweep.Cli -c Release $platform -p:Version="${VERSION#v}" -o packages
+          ls -l packages
+      - name: Check that older Linux distributions can run it
+        if: runner.os == 'Linux'
+        run: |
+          newest=$(objdump -T "src/PkgSweep.Cli/bin/Release/net11.0/$RID/publish/pkgsweep" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)
+          echo "Needs $newest"
+          [ "$(printf '%s\n' "$newest" GLIBC_2.34 | sort -V | tail -n 1)" = GLIBC_2.34 ]
+      - name: Create download
+        run: |
+          mkdir -p staging downloads
+          cp "src/PkgSweep.Cli/bin/Release/net11.0/$RID/publish/pkgsweep"* LICENSE staging/
+          cd staging
+          ls -l
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "../downloads/pkgsweep-$RID.zip" .; else tar -czf "../downloads/pkgsweep-$RID.tar.gz" *; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.rid }}
+          path: packages/*.nupkg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: download-${{ matrix.rid }}
+          path: downloads/*
+          if-no-files-found: error
+
+  try:
+    name: try on ${{ matrix.os }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm, ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: packages
+      - name: Install
+        run: |
+          dotnet tool install -g pkgsweep --version "${VERSION#v}" --add-source "$PWD/packages"
+          if [ "$RUNNER_OS" = Windows ]; then command=pkgsweep.cmd; else command=pkgsweep; fi
+          echo "PKGSWEEP=$HOME/.dotnet/tools/$command" >> "$GITHUB_ENV"
+      - name: Try the commands
+        run: .github/scripts/try-pkgsweep.sh "$PKGSWEEP"
+      - name: Check that dnx can't schedule itself
+        run: |
+          if dotnet dnx "pkgsweep@${VERSION#v}" --yes --add-source "$PWD/packages" -- schedule daily 2> error.txt; then exit 1; fi
+          cat error.txt
+          grep 'dotnet tool install -g pkgsweep' error.txt
+      - name: Try scheduling on Windows
+        if: runner.os == 'Windows'
+        run: .github/scripts/try-schedule.sh "$PKGSWEEP" "Task Scheduler"
+      - name: Try scheduling on macOS
+        if: runner.os == 'macOS'
+        run: .github/scripts/try-schedule.sh "$PKGSWEEP" launchd
+      - name: Try scheduling on Linux
+        if: runner.os == 'Linux'
+        run: |
+          echo '0 3 * * * /usr/bin/true' | crontab -
+          env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS .github/scripts/try-schedule.sh "$PKGSWEEP" cron
+          [ "$(crontab -l)" = '0 3 * * * /usr/bin/true' ]
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 20); do systemctl --user show-environment > /dev/null 2>&1 && break; sleep 1; done
+          .github/scripts/try-schedule.sh "$PKGSWEEP" systemd

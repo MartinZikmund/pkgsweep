@@ -128,7 +128,7 @@ Opt-in with `pkgsweep schedule daily|weekly|monthly`, at noon. Uses Task Schedul
 - A scheduled run follows the same rules as `clean --yes`, and the same lock.
 - Without saved settings it deletes nothing, so a leftover task can't clean by surprise.
 - `--when-free-below 50GB` skips the run while every drive with a cache has enough space.
-- The scheduler starts the executable at the path it had when the schedule was set. Once pkgsweep is a .NET tool, that has to be the tool's command, because the path behind it changes with every update.
+- The scheduler starts pkgsweep at the path it had when the schedule was set. For an installed .NET tool, that's the tool's command, because the path behind it changes with every update. With `dnx`, pkgsweep runs from the NuGet cache itself, so it asks to be installed first.
 
 ## Code
 
