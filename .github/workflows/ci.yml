@@ -39,6 +39,8 @@ jobs:
         run: |
           ./publish/pkgsweep --version
           ./publish/pkgsweep status
+          npm cache add is-odd@3.0.1
+          ./publish/pkgsweep status | grep -A 1 '^npm cache'
           ./publish/pkgsweep roots add .
           ./publish/pkgsweep clean
           ./publish/pkgsweep roots list | tee roots.txt
