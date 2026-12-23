@@ -122,16 +122,19 @@ public static class CliApp
         Command status = new("status", "Show how big each cache is and how much can go.");
         status.SetAction(result => result.GetValue(json) ? StatusAsJson(context) : Status(context));
 
-        Command clean = new("clean", "Show what can be deleted, and delete it once confirmed.") { days, yes, all, only, free };
+        Option<bool> includeProtected = new("--include-protected") { Description = "Also clean NuGet packages that may not be downloadable again, such as those from a local folder." };
+
+        Command clean = new("clean", "Show what can be deleted, and delete it once confirmed.") { days, yes, all, only, free, includeProtected };
         clean.SetAction(result => Clean(context, new(
             TimeSpan.FromDays(result.GetValue(days)),
             result.GetValue(yes),
             result.GetValue(all) ? int.MaxValue : PreviewLength,
             SplitNames(result.GetValue(only)),
             GetSize(result, free),
+            result.GetValue(includeProtected),
             result.GetValue(json))));
 
-        var schedule = ScheduleCommand.Create(context, json, c => Clean(c, new(TimeSpan.FromDays(DefaultDays), Confirmed: true, MaxItems: int.MaxValue, Cleanable, Free: null, Json: false)));
+        var schedule = ScheduleCommand.Create(context, json, c => Clean(c, new(TimeSpan.FromDays(DefaultDays), Confirmed: true, MaxItems: int.MaxValue, Cleanable, Free: null, IncludeProtected: false, Json: false)));
 
         return new("Cleans package caches without deleting packages you still use.") { status, clean, CreateRootsCommand(context, json), schedule, json };
     }
@@ -380,7 +383,7 @@ public static class CliApp
             ProtectedItems: p.ProtectedCount,
             LeftoverBytes: p.LeftoverBytes > 0 ? p.LeftoverBytes : null,
             AccessTimesRecorded: context.AreAccessTimesRecorded(p.Folder),
-            Items: [.. p.Removable.Take(maxItems).Select(r => new ItemReport(r.Package.Id, r.Package.Version.ToString(), r.Size, r.Package.LastUsed, r.Reason == RemovalReason.NotNeeded ? "not-needed" : "old-version"))])),
+            Items: [.. p.Removable.Take(maxItems).Select(r => new ItemReport(r.Package.Id, r.Package.Version.ToString(), r.Size, r.Package.LastUsed, r.Reason == RemovalReason.NotNeeded ? "not-needed" : "old-version", r.Package.IsProtected ? true : null))])),
         .. plan.NuGet.HttpCaches.Select(c => new CacheReport("nuget-http-cache", c.Folder, RemovableBytes: c.RemovableBytes, RemovableItems: c.Stale.Count)),
         .. plan.Npm.Select(n => new CacheReport(
             "npm",
@@ -402,7 +405,7 @@ public static class CliApp
 
         // Without access times, only a fresh search protects the packages of new projects.
         var recorded = context.Locations.GetGlobalPackagesFolders().All(context.AreAccessTimesRecorded);
-        var plan = CreatePlan(messages, options.ActiveWithin, options.Caches, recorded ? SearchInterval : SearchIntervalWithoutAccessTimes);
+        var plan = CreatePlan(messages, options.ActiveWithin, options.Caches, recorded ? SearchInterval : SearchIntervalWithoutAccessTimes, options.IncludeProtected);
         plan = options.Free is { } limit ? plan.LimitTo(limit) : plan;
         if (!options.Json)
         {
@@ -491,6 +494,11 @@ public static class CliApp
                     _ => "old versions that weren't used recently",
                 };
                 context.Output.WriteLine($"  {ByteSize.Format(group.Sum(p => p.Size))} in {group.Count()} {description}");
+            }
+
+            if (packages.Removable.Count(p => p.Package.IsProtected) is > 0 and var risky)
+            {
+                context.Output.WriteLine($"  Careful: {risky} of them may not be downloadable again");
             }
 
             foreach (var (package, size, _) in packages.Removable.Take(maxPackages))
@@ -583,15 +591,15 @@ public static class CliApp
         return (freed, skipped);
     }
 
-    private static CleanupPlan CreatePlan(CliContext context, TimeSpan activeWithin, string[] caches, TimeSpan searchAfter)
+    private static CleanupPlan CreatePlan(CliContext context, TimeSpan activeWithin, string[] caches, TimeSpan searchAfter, bool includeProtected = false)
     {
         var now = context.Time.GetUtcNow();
         return new(
-            caches.Contains("nuget") ? CreateNuGetPlan(context, now, activeWithin, searchAfter) : new([], [], KnowsProjects: false),
+            caches.Contains("nuget") ? CreateNuGetPlan(context, now, activeWithin, searchAfter, includeProtected) : new([], [], KnowsProjects: false),
             caches.Contains("npm") ? [.. context.Npm.GetCacheFolders().Select(f => NpmPlan.Create(f, now, activeWithin, context.AreAccessTimesRecorded(f)))] : []);
     }
 
-    private static NuGetPlan CreateNuGetPlan(CliContext context, DateTimeOffset now, TimeSpan activeWithin, TimeSpan searchAfter)
+    private static NuGetPlan CreateNuGetPlan(CliContext context, DateTimeOffset now, TimeSpan activeWithin, TimeSpan searchAfter, bool includeProtected)
     {
         var projects = UpdateProjects(context, searchAfter);
         foreach (var project in projects.Where(p => !p.IsReadable && now - p.LastActive <= activeWithin))
@@ -599,7 +607,7 @@ public static class CliApp
             context.Output.WriteLine($"Can't read {project.ObjFolder}, so pkgsweep keeps the latest version of every package to be safe.");
         }
 
-        return NuGetPlan.Create(context.Locations, projects, now, activeWithin);
+        return NuGetPlan.Create(context.Locations, projects, now, activeWithin, includeProtected);
     }
 
     private static void ExplainWhatStays(CliContext context, NpmPlan npm)
@@ -623,5 +631,5 @@ public static class CliApp
         }
     }
 
-    private sealed record CleanOptions(TimeSpan ActiveWithin, bool Confirmed, int MaxItems, string[] Caches, long? Free, bool Json);
+    private sealed record CleanOptions(TimeSpan ActiveWithin, bool Confirmed, int MaxItems, string[] Caches, long? Free, bool IncludeProtected, bool Json);
 }

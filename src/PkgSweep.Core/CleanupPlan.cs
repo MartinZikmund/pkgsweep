@@ -10,7 +10,7 @@ public sealed record CleanupPlan(NuGetPlan NuGet, IReadOnlyList<NpmPlan> Npm)
 
     /// <summary>
     /// Keeps only as much as needed to free the given number of bytes. Downloads go first because losing them costs the least,
-    /// then the packages and tools that weren't used for the longest time.
+    /// then the packages and tools that weren't used for the longest time. Protected packages go last because they may be gone for good.
     /// </summary>
     public CleanupPlan LimitTo(long bytes)
     {
@@ -19,9 +19,9 @@ public sealed record CleanupPlan(NuGetPlan NuGet, IReadOnlyList<NpmPlan> Npm)
         var downloads = Take(NuGet.HttpCaches.SelectMany(c => c.Stale).OrderBy(f => f.LastWrite), f => f.Size);
         var npmFiles = Take(Npm.SelectMany(n => n.Files).OrderBy(f => f.LastWrite), f => f.Size);
         var installed = Take(
-            NuGet.Packages.SelectMany(p => p.Removable).Select(p => (Item: (object)p, p.Size, p.Package.LastUsed))
-                .Concat(Npm.SelectMany(n => n.Tools).Select(t => (Item: (object)t, t.Size, t.LastUsed)))
-                .OrderBy(i => i.LastUsed),
+            NuGet.Packages.SelectMany(p => p.Removable).Select(p => (Item: (object)p, p.Size, p.Package.LastUsed, p.Package.IsProtected))
+                .Concat(Npm.SelectMany(n => n.Tools).Select(t => (Item: (object)t, t.Size, t.LastUsed, IsProtected: false)))
+                .OrderBy(i => i.IsProtected).ThenBy(i => i.LastUsed),
             i => i.Size).Select(i => i.Item).ToHashSet();
 
         return new(

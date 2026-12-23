@@ -82,7 +82,7 @@ Searching whole drives takes minutes, so pkgsweep remembers every project it fin
 
 ```
 pkgsweep status
-pkgsweep clean [--yes] [--days 30] [--free 20GB] [--only nuget,npm]
+pkgsweep clean [--yes] [--days 30] [--free 20GB] [--only nuget,npm] [--include-protected]
 pkgsweep roots add|remove|list|scan
 pkgsweep schedule daily|weekly|monthly|off|status [--when-free-below 50GB]
 ```

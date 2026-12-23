@@ -19,7 +19,7 @@ public static class ProjectRule
     /// <summary>Protects packages of projects that pkgsweep hasn't found yet.</summary>
     public static readonly TimeSpan KeepUsedWithin = TimeSpan.FromDays(7);
 
-    public static IReadOnlyList<SelectedPackage> SelectRemovable(IEnumerable<CachedPackage> packages, IReadOnlyCollection<ProjectInfo> projects, DateTimeOffset now, TimeSpan activeWithin)
+    public static IReadOnlyList<SelectedPackage> SelectRemovable(IEnumerable<CachedPackage> packages, IReadOnlyCollection<ProjectInfo> projects, DateTimeOffset now, TimeSpan activeWithin, bool includeProtected = false)
     {
         var active = projects.Where(p => now - p.LastActive <= activeWithin).ToList();
         var needed = active.SelectMany(p => p.Packages).ToHashSet();
@@ -32,8 +32,8 @@ public static class ProjectRule
         var byKnown = packages.ToLookup(p => known.Contains(p.Id.ToLowerInvariant()));
         return
         [
-            .. byKnown[true].Where(p => p.Protection == PackageProtection.None && now - p.LastUsed > KeepUsedWithin && !IsNeeded(p)).Select(p => new SelectedPackage(p, RemovalReason.NotNeeded)),
-            .. FallbackRule.SelectRemovable(byKnown[false], now, activeWithin).Where(p => !IsNeeded(p)).Select(p => new SelectedPackage(p, RemovalReason.OldVersion)),
+            .. byKnown[true].Where(p => (includeProtected || !p.IsProtected) && now - p.LastUsed > KeepUsedWithin && !IsNeeded(p)).Select(p => new SelectedPackage(p, RemovalReason.NotNeeded)),
+            .. FallbackRule.SelectRemovable(byKnown[false], now, activeWithin, includeProtected).Where(p => !IsNeeded(p)).Select(p => new SelectedPackage(p, RemovalReason.OldVersion)),
         ];
 
         bool IsNeeded(CachedPackage package) => needed.Contains(new(package.Id, package.Version.ToNormalizedString()));

@@ -17,6 +17,7 @@ Shows what can be deleted, then asks. If nobody can answer, for example in a scr
 | `--free 20GB` | Stop once this much is freed. Units are `B`, `KB`, `MB`, `GB` and `TB`. |
 | `--only nuget,npm` | Clean only some caches. |
 | `--all` | List every package, not just the 20 largest. |
+| `--include-protected` | Also clean NuGet packages that [may not be downloadable again](how-it-decides.md#which-packages-cant-be-downloaded-again). The other rules still apply. Scheduled cleanups never do this. |
 
 With `--free`, pkgsweep starts with what costs you the least:
 
@@ -24,6 +25,7 @@ With `--free`, pkgsweep starts with what costs you the least:
 2. NuGet's old downloads
 3. npm's old downloads
 4. The packages and `npx` tools that weren't used for the longest time
+5. With `--include-protected`, packages that may not be downloadable again
 
 Only one cleanup can delete at a time. A second one stops with an error. Previews always work.
 

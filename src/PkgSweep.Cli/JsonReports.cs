@@ -33,7 +33,8 @@ internal sealed record CacheReport(
     string? HowToClean = null,
     IReadOnlyList<ItemReport>? Items = null);
 
-internal sealed record ItemReport(string Name, string? Version, long SizeBytes, DateTimeOffset LastUsed, string Reason);
+/// <param name="Protected">True for packages that may not be downloadable again. They're only here with --include-protected.</param>
+internal sealed record ItemReport(string Name, string? Version, long SizeBytes, DateTimeOffset LastUsed, string Reason, bool? Protected = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(StatusReport))]

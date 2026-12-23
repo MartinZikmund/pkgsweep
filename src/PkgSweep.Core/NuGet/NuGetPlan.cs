@@ -20,15 +20,16 @@ public sealed record NuGetPlan(IReadOnlyList<PackagesPlan> Packages, IReadOnlyLi
 {
     public long RemovableBytes => Packages.Sum(p => p.RemovableBytes) + HttpCaches.Sum(c => c.RemovableBytes);
 
-    public static NuGetPlan Create(NuGetLocations locations, IReadOnlyCollection<ProjectInfo> projects, DateTimeOffset now, TimeSpan activeWithin, CancellationToken cancellationToken = default) => new(
-        [.. locations.GetGlobalPackagesFolders().Select(folder => PlanPackages(folder, projects, now, activeWithin, cancellationToken))],
+    /// <param name="includeProtected">Also plans packages that may not be downloadable again.</param>
+    public static NuGetPlan Create(NuGetLocations locations, IReadOnlyCollection<ProjectInfo> projects, DateTimeOffset now, TimeSpan activeWithin, bool includeProtected = false, CancellationToken cancellationToken = default) => new(
+        [.. locations.GetGlobalPackagesFolders().Select(folder => PlanPackages(folder, projects, now, activeWithin, includeProtected, cancellationToken))],
         [.. locations.GetHttpCacheFolders().Select(folder => new HttpCachePlan(folder, HttpCacheFolder.FindStale(folder, now, cancellationToken)))],
         projects.Count > 0 && projects.All(p => p.IsReadable || now - p.LastActive > activeWithin));
 
-    private static PackagesPlan PlanPackages(string folder, IReadOnlyCollection<ProjectInfo> projects, DateTimeOffset now, TimeSpan activeWithin, CancellationToken cancellationToken)
+    private static PackagesPlan PlanPackages(string folder, IReadOnlyCollection<ProjectInfo> projects, DateTimeOffset now, TimeSpan activeWithin, bool includeProtected, CancellationToken cancellationToken)
     {
         var packages = GlobalPackagesFolder.Scan(folder, cancellationToken);
-        var selected = ProjectRule.SelectRemovable(packages, projects, now, activeWithin);
+        var selected = ProjectRule.SelectRemovable(packages, projects, now, activeWithin, includeProtected);
         var stats = new FolderStats[selected.Count];
         DiskWork.ForEach(Enumerable.Range(0, selected.Count), i => stats[i] = FolderStats.Measure(selected[i].Package.Path), cancellationToken);
 
@@ -38,7 +39,7 @@ public sealed record NuGetPlan(IReadOnlyList<PackagesPlan> Packages, IReadOnlyLi
             .Select(p => new RemovablePackage(p.First.Package with { LastUsed = Max(p.First.Package.LastUsed, p.Second.LastAccess) }, p.Second.Size, p.First.Reason))
             .OrderByDescending(p => p.Size)
             .ToList();
-        return new(folder, packages.Count, packages.Count(p => p.Protection != PackageProtection.None), removable, Trash.MeasureLeftover(folder, cancellationToken));
+        return new(folder, packages.Count, includeProtected ? 0 : packages.Count(p => p.IsProtected), removable, Trash.MeasureLeftover(folder, cancellationToken));
     }
 
     private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
