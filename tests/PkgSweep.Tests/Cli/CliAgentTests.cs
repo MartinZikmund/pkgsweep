@@ -64,6 +64,16 @@ public sealed class CliAgentTests
     }
 
     [TestMethod]
+    public void Clean_JsonOnlyNpm_SaysNothingAboutProjects()
+    {
+        Run("clean", "--json", "--only", "npm");
+        Assert.IsFalse(ReadJson().TryGetProperty("knowsProjects", out _));
+
+        Run("clean", "--json", "--only", "nuget");
+        Assert.IsFalse(ReadJson().GetProperty("knowsProjects").GetBoolean());
+    }
+
+    [TestMethod]
     [DataRow("status")]
     [DataRow("clean")]
     public void Json_ShowsWhatAnInterruptedCleanupLeft(string command)
