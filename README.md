@@ -3,12 +3,10 @@
 # pkgsweep
 
 [![CI](https://github.com/MartinZikmund/pkgsweep/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MartinZikmund/pkgsweep/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/v/pkgsweep.svg)](https://www.nuget.org/packages/pkgsweep)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A fast command-line tool that cleans your NuGet and npm caches **without deleting the packages your projects still need**. It runs on Windows, macOS and Linux, on x64 and Arm64.
-
-> [!NOTE]
-> There is no release yet. pkgsweep works, but for now you have to [build it yourself](#getting-started).
 
 ## Why
 
@@ -44,15 +42,19 @@ It never touches project folders such as `node_modules`, `bin` or `obj`.
 
 ## Getting started
 
-You need the [.NET 11 SDK](https://dotnet.microsoft.com/download) and the [Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites) for your system.
+With the .NET SDK (10 or newer):
 
 ```
-git clone https://github.com/MartinZikmund/pkgsweep
-cd pkgsweep
-dotnet publish src/PkgSweep.Cli -c Release -o publish
+dotnet tool install -g pkgsweep
 ```
 
-This creates a single executable in the `publish` folder. Then:
+To try it without installing, run `dnx pkgsweep status`.
+
+Without .NET, download the file for your system from the [latest release](https://github.com/MartinZikmund/pkgsweep/releases/latest). It's a single executable. The downloads aren't signed, so Windows and macOS may warn you the first time. On macOS, `xattr -d com.apple.quarantine pkgsweep` removes the block.
+
+pkgsweep runs on Windows 10 and 11, macOS 14 or newer, and Linux distributions with glibc 2.34 or newer, such as Ubuntu 22.04, Debian 12 and RHEL 9. Alpine isn't supported yet.
+
+Then:
 
 ```
 pkgsweep roots add ~/dev   # say where your projects are, at any depth
@@ -120,15 +122,16 @@ pkgsweep clean --json --free 20GB
 
 ## What's next
 
-Ready-made downloads come next. After that, there are plans for [a desktop app](https://github.com/MartinZikmund/pkgsweep/issues/2), [an MCP server](https://github.com/MartinZikmund/pkgsweep/issues/3) and [more package managers](https://github.com/MartinZikmund/pkgsweep/issues?q=is%3Aissue+label%3Aecosystem).
+There are plans for [a desktop app](https://github.com/MartinZikmund/pkgsweep/issues/2), [an MCP server](https://github.com/MartinZikmund/pkgsweep/issues/3) and [more package managers](https://github.com/MartinZikmund/pkgsweep/issues?q=is%3Aissue+label%3Aecosystem).
 
 ## Contributing
 
-Ideas and bug reports are welcome in the [issues](https://github.com/MartinZikmund/pkgsweep/issues). To build and test:
+Ideas and bug reports are welcome in the [issues](https://github.com/MartinZikmund/pkgsweep/issues). You need the [.NET 11 SDK](https://dotnet.microsoft.com/download), and the [Native AOT prerequisites](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites) for the last command:
 
 ```
 dotnet test
 dotnet format
+dotnet publish src/PkgSweep.Cli -c Release -o publish
 ```
 
 The tests use temporary folders and never touch your real caches.
