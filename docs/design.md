@@ -75,7 +75,7 @@ npm records when an entry was stored, not when it was last used. The worst case 
 Searching whole drives takes minutes, so pkgsweep remembers every project it finds:
 
 - Known projects are rechecked on every run. This is one small file per project, `obj/project.nuget.cache`, which lists every package the project needs.
-- The search for new projects runs again before a cleanup if the last one is more than 7 days old. That matches the 7-day rule above, so a project created since the last search is still covered by the recent use of its packages. If the system doesn't record access times, that protection is missing, so pkgsweep searches before every cleanup instead.
+- The search for new projects runs again before a cleanup if the last one is more than 7 days old. That matches the 7-day rule above, so a project created since the last search is still covered by the recent use of its packages. If the system doesn't record access times, that protection is missing, so pkgsweep searches before every cleanup instead, unless the last search is less than 10 minutes old. That way, a preview followed by `--yes` searches only once.
 - If a root is unavailable, such as an unplugged drive, its last known references still count, and the output says so.
 
 ## Commands

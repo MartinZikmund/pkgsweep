@@ -32,6 +32,7 @@ Standard output holds only JSON. Messages go to standard error. `version` is 1 a
 
 - `removableBytes`: what can go. `freedBytes`: what was really deleted.
 - `skippedItems`: what stayed because it was in use, or because the drive was too slow.
+- `leftoverBytes`: what an interrupted cleanup left behind. The next cleanup removes it.
 - `items[].reason`: `not-needed` (no active project needs this version), `old-version` (no project mentions the package, and a newer version exists) or `not-used-recently` (a tool installed by `npx`).
 - `accessTimesRecorded`: when false, the drive doesn't record when files are read, so `lastUsed` means "installed".
 - `howToClean`: for caches pkgsweep only measures. Suggest it to the user, don't run it unasked.

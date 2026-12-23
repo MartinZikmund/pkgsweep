@@ -14,6 +14,7 @@ internal sealed record RootsReport(int Version, IReadOnlyList<string> Roots, int
 
 /// <param name="RemovableBytes">Null for caches that pkgsweep doesn't clean.</param>
 /// <param name="ProtectedItems">Packages that always stay because they may not be downloadable again.</param>
+/// <param name="LeftoverBytes">What an interrupted cleanup left behind. Included in RemovableBytes, but not in RemovableItems.</param>
 /// <param name="AccessTimesRecorded">When false, "last used" means "installed".</param>
 /// <param name="Items">The largest items. RemovableItems is the full count.</param>
 internal sealed record CacheReport(
@@ -23,6 +24,7 @@ internal sealed record CacheReport(
     long? RemovableBytes = null,
     int? RemovableItems = null,
     int? ProtectedItems = null,
+    long? LeftoverBytes = null,
     bool? AccessTimesRecorded = null,
     string? HowToClean = null,
     IReadOnlyList<ItemReport>? Items = null);

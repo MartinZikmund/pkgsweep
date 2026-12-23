@@ -40,6 +40,10 @@ public static class CliApp
     private const long WorthCleaningBytes = 1L << 30;
     private const string HowToAddRoots = "pkgsweep doesn't know your projects, so it keeps the latest versions. Run 'pkgsweep roots add <folder>' to keep what they need instead.";
     private static readonly TimeSpan SearchInterval = TimeSpan.FromDays(7);
+
+    /// <summary>Long enough to look at a preview and then delete without searching twice.</summary>
+    private static readonly TimeSpan SearchIntervalWithoutAccessTimes = TimeSpan.FromMinutes(10);
+
     private static readonly string[] Cleanable = ["nuget", "npm"];
 
     public static int Run(string[] args, CliContext context)
@@ -300,7 +304,7 @@ public static class CliApp
 
     private static int Status(CliContext context)
     {
-        var plan = CreatePlan(context, TimeSpan.FromDays(DefaultDays), Cleanable, searchEveryTime: false);
+        var plan = CreatePlan(context, TimeSpan.FromDays(DefaultDays), Cleanable, SearchInterval);
         foreach (var packages in plan.NuGet.Packages)
         {
             context.Output.WriteLine($"NuGet packages  {packages.Folder}");
@@ -341,7 +345,7 @@ public static class CliApp
 
     private static int StatusAsJson(CliContext context)
     {
-        var plan = CreatePlan(ForJson(context), TimeSpan.FromDays(DefaultDays), Cleanable, searchEveryTime: false);
+        var plan = CreatePlan(ForJson(context), TimeSpan.FromDays(DefaultDays), Cleanable, SearchInterval);
         var caches = DescribeCaches(context, plan, maxItems: 0)
             .Concat(context.Others.Find().Select(o => new CacheReport(o.Name.ToLowerInvariant().Replace(' ', '-'), o.Folder, HowToClean: o.HowToClean)))
             .Select(c => c with { SizeBytes = FolderStats.MeasureSizeInParallel(c.Folder), Items = null });
@@ -360,6 +364,7 @@ public static class CliApp
             RemovableBytes: p.RemovableBytes,
             RemovableItems: p.Removable.Count,
             ProtectedItems: p.ProtectedCount,
+            LeftoverBytes: p.LeftoverBytes > 0 ? p.LeftoverBytes : null,
             AccessTimesRecorded: context.AreAccessTimesRecorded(p.Folder),
             Items: [.. p.Removable.Take(maxItems).Select(r => new ItemReport(r.Package.Id, r.Package.Version.ToString(), r.Size, r.Package.LastUsed, r.Reason == RemovalReason.NotNeeded ? "not-needed" : "old-version"))])),
         .. plan.NuGet.HttpCaches.Select(c => new CacheReport("nuget-http-cache", c.Folder, RemovableBytes: c.RemovableBytes, RemovableItems: c.Stale.Count)),
@@ -368,6 +373,7 @@ public static class CliApp
             n.Folder,
             RemovableBytes: n.RemovableBytes,
             RemovableItems: n.Files.Count + n.Tools.Count,
+            LeftoverBytes: n.LeftoverBytes > 0 ? n.LeftoverBytes : null,
             AccessTimesRecorded: context.AreAccessTimesRecorded(n.Folder),
             Items: [.. n.Tools.Take(maxItems).Select(t => new ItemReport(Path.GetFileName(t.Path), null, t.Size, t.LastUsed, "not-used-recently"))])),
     ];
@@ -382,7 +388,7 @@ public static class CliApp
 
         // Without access times, only a fresh search protects the packages of new projects.
         var recorded = context.Locations.GetGlobalPackagesFolders().All(context.AreAccessTimesRecorded);
-        var plan = CreatePlan(messages, options.ActiveWithin, options.Caches, searchEveryTime: !recorded);
+        var plan = CreatePlan(messages, options.ActiveWithin, options.Caches, recorded ? SearchInterval : SearchIntervalWithoutAccessTimes);
         plan = options.Free is { } limit ? plan.LimitTo(limit) : plan;
         if (!options.Json)
         {
@@ -563,17 +569,17 @@ public static class CliApp
         return (freed, skipped);
     }
 
-    private static CleanupPlan CreatePlan(CliContext context, TimeSpan activeWithin, string[] caches, bool searchEveryTime)
+    private static CleanupPlan CreatePlan(CliContext context, TimeSpan activeWithin, string[] caches, TimeSpan searchAfter)
     {
         var now = context.Time.GetUtcNow();
         return new(
-            caches.Contains("nuget") ? CreateNuGetPlan(context, now, activeWithin, searchEveryTime) : new([], [], KnowsProjects: false),
+            caches.Contains("nuget") ? CreateNuGetPlan(context, now, activeWithin, searchAfter) : new([], [], KnowsProjects: false),
             caches.Contains("npm") ? [.. context.Npm.GetCacheFolders().Select(f => NpmPlan.Create(f, now, activeWithin, context.AreAccessTimesRecorded(f)))] : []);
     }
 
-    private static NuGetPlan CreateNuGetPlan(CliContext context, DateTimeOffset now, TimeSpan activeWithin, bool searchEveryTime)
+    private static NuGetPlan CreateNuGetPlan(CliContext context, DateTimeOffset now, TimeSpan activeWithin, TimeSpan searchAfter)
     {
-        var projects = UpdateProjects(context, searchEveryTime ? TimeSpan.Zero : SearchInterval);
+        var projects = UpdateProjects(context, searchAfter);
         foreach (var project in projects.Where(p => !p.IsReadable && now - p.LastActive <= activeWithin))
         {
             context.Output.WriteLine($"Can't read {project.ObjFolder}, so pkgsweep keeps the latest version of every package to be safe.");

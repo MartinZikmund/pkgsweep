@@ -64,6 +64,19 @@ public sealed class CliAgentTests
     }
 
     [TestMethod]
+    [DataRow("status")]
+    [DataRow("clean")]
+    public void Json_ShowsWhatAnInterruptedCleanupLeft(string command)
+    {
+        Run(command, "--json");
+        Assert.IsFalse(ReadJson().GetProperty("caches")[0].TryGetProperty("leftoverBytes", out _));
+
+        PackageFiles.Write(Path.Combine(_root.Path, "home", ".nuget", "packages", ".pkgsweep-trash"), "leftover", "1.0.0");
+        Run(command, "--json");
+        Assert.IsGreaterThan(0, ReadJson().GetProperty("caches")[0].GetProperty("leftoverBytes").GetInt64());
+    }
+
+    [TestMethod]
     public void Clean_JsonYes_ReportsWhatWasFreed()
     {
         Assert.AreEqual(ExitCode.Success, Run("clean", "--json", "--yes"));
