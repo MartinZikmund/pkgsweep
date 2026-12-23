@@ -1,0 +1,43 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - benchmarks/**
+      - .github/workflows/benchmark.yml
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: |
+          dotnet publish src/PkgSweep.Cli -c Release -r ${{ matrix.rid }} -o publish
+          dotnet publish benchmarks/PkgSweep.Benchmarks -c Release -o benchmark
+          dotnet tool install -g dotnet-nuget-gc
+      - name: Install NuGetCleaner
+        if: runner.os == 'Windows'
+        run: |
+          dotnet tool install -g NuGetCleaner
+          fsutil behavior set disablelastaccess 2
+      - name: Run
+        shell: bash
+        run: |
+          exe=""; [ "$RUNNER_OS" = Windows ] && exe=.exe
+          ./benchmark/PkgSweep.Benchmarks$exe ./publish/pkgsweep$exe | tee results.md
+          { echo "## ${{ matrix.os }}"; cat results.md; } >> "$GITHUB_STEP_SUMMARY"
