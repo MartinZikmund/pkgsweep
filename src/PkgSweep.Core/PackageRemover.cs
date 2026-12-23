@@ -16,8 +16,6 @@ public sealed record RemovalResult(int Removed, long FreedBytes, IReadOnlyList<S
 
 public static class PackageRemover
 {
-    public const string TrashFolderName = ".pkgsweep-trash";
-
     /// <summary>
     /// Moves each package into a trash folder first, so NuGet never sees half a package, then deletes the trash.
     /// </summary>
@@ -26,41 +24,29 @@ public static class PackageRemover
 
     internal static RemovalResult Remove(string root, IEnumerable<CachedPackage> packages, DriveGuard guard, CancellationToken cancellationToken = default)
     {
-
-        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        root = FilePaths.Normalize(root);
         var items = packages.ToList();
         if (items.Find(p => !IsVersionFolderIn(root, p.Path)) is { } outsider)
         {
             throw new ArgumentException($"'{outsider.Path}' is not a package in '{root}'.", nameof(packages));
         }
 
-        var trash = Directory.CreateDirectory(Path.Combine(root, TrashFolderName));
+        Trash trash = new(root, guard);
         ConcurrentBag<SkippedPackage> skipped = [];
         DiskWork.ForEach(items, package =>
         {
-            if (!cancellationToken.IsCancellationRequested && TryMoveToTrash(package, trash.FullName) is { } reason)
+            if (!cancellationToken.IsCancellationRequested && TryMoveToTrash(package, trash) is { } reason)
             {
                 skipped.Add(new(package, reason));
             }
         });
 
-        var moved = trash.GetDirectories();
-        var freed = 0L;
-        DiskWork.ForEach(moved, folder =>
-        {
-            if (guard.WaitUntilResponsive())
-            {
-                Interlocked.Add(ref freed, FolderDeleter.Delete(folder));
-            }
-        });
-        var left = trash.GetDirectories().Length;
-        DeleteIfEmpty(trash.FullName);
-
+        var (freed, left) = trash.Empty();
         cancellationToken.ThrowIfCancellationRequested();
         return new(items.Count - skipped.Count, freed, [.. skipped], left);
     }
 
-    private static SkipReason? TryMoveToTrash(CachedPackage package, string trash)
+    private static SkipReason? TryMoveToTrash(CachedPackage package, Trash trash)
     {
         try
         {
@@ -69,30 +55,17 @@ public static class PackageRemover
                 return SkipReason.UsedSinceScan;
             }
 
-            // Windows refuses this while any file in the folder is open.
-            Directory.Move(package.Path, Path.Combine(trash, Guid.NewGuid().ToString("N")));
+            trash.Add(package.Path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return SkipReason.InUse;
         }
 
-        DeleteIfEmpty(Path.GetDirectoryName(package.Path)!);
+        FolderDeleter.DeleteIfEmpty(Path.GetDirectoryName(package.Path)!);
         return null;
     }
 
     private static bool IsVersionFolderIn(string root, string path) =>
         string.Equals(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(path))), root, StringComparison.OrdinalIgnoreCase);
-
-    private static void DeleteIfEmpty(string folder)
-    {
-        try
-        {
-            Directory.Delete(folder);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Not empty, or already gone.
-        }
-    }
 }

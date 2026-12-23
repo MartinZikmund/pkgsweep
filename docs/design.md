@@ -60,7 +60,9 @@ NuGet reuses these files for 30 minutes by default. Everything older than 24 hou
 ## npm rules
 
 - Remove cache entries older than 30 days, plus content no remaining entry points to.
-- Remove `_npx` installs not used in the last 30 days.
+- Keep content without an entry for a day, because npm writes content before the entry that points to it.
+- Remove `_npx` installs not used in the last 30 days. If the drive doesn't record access times, they stay: tools such as MCP servers run from there, and pkgsweep can't tell which ones are in use.
+- If npm uses a cache format pkgsweep doesn't know, leave the downloads alone and say so.
 
 npm records when an entry was stored, not when it was last used. The worst case is one extra download, because projects have their own copies in `node_modules` and npm repairs missing cache entries itself.
 
@@ -157,6 +159,7 @@ Opt-in. Uses Task Scheduler on Windows, launchd on macOS, and systemd user timer
 - Restoring a new project updates the last access time of `.nupkg.metadata` for packages that were already in the cache.
 - A restore brings removed packages back, even for a project that was up to date.
 - The recent-project files of Visual Studio and VS Code can be read without extra native libraries.
+- npm's own `npm cache verify` finds no problems after a cleanup, and npm downloads missing content again.
 
 ## Still to confirm
 

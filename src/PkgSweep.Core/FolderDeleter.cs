@@ -27,6 +27,18 @@ internal static class FolderDeleter
         return freed;
     }
 
+    public static void DeleteIfEmpty(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Not empty, or already gone.
+        }
+    }
+
     private static long Delete(FileInfo file)
     {
         try

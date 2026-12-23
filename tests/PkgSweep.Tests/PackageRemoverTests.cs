@@ -110,7 +110,7 @@ public sealed class PackageRemoverTests
     [TestMethod]
     public void Remove_FinishesAnInterruptedCleanup()
     {
-        PackageFiles.Write(Path.Combine(_root.Path, PackageRemover.TrashFolderName), "leftover", "1.0.0");
+        PackageFiles.Write(Path.Combine(_root.Path, Trash.FolderName), "leftover", "1.0.0");
 
         PackageRemover.Remove(_root.Path, []);
 
