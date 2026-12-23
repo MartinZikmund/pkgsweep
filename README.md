@@ -19,7 +19,7 @@ Package caches grow forever. Most cleanup tools either wipe the whole cache or d
 - **Size report for other caches**, such as Gradle, Cargo, uv, pnpm, Maven and Go.
 - **Made for scripts and AI agents:** JSON output, clear exit codes and no prompts when run unattended.
 - **Runs on its own if you want it to:** one opt-in command sets up a regular cleanup with your system's own scheduler.
-- **One small native executable** for Windows, macOS and Linux, built with C# and Native AOT.
+- **One small native executable** for Windows, macOS and Linux, on x64 and Arm64, built with C# and Native AOT.
 
 ```
 pkgsweep roots add ~/dev           # say where your projects are
