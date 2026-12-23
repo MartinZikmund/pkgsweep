@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        filesystem: [NTFS, ReFS]
+        filesystem: [NTFS, ReFS, DevDrive]
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Create a throwaway ${{ matrix.filesystem }} drive
         run: |
           @"
-          create vdisk file="$env:RUNNER_TEMP\test.vhdx" maximum=30720 type=expandable
+          create vdisk file="$env:RUNNER_TEMP\test.vhdx" maximum=61440 type=expandable
           attach vdisk
           convert gpt
           create partition primary
@@ -36,10 +36,14 @@ jobs:
           "@ | Set-Content disk.txt
           diskpart /s disk.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Format-Volume -DriveLetter T -FileSystem ${{ matrix.filesystem }} -Confirm:$false | Format-List DriveLetter, FileSystemType, Size
+          if ('${{ matrix.filesystem }}' -eq 'DevDrive') {
+            Format-Volume -DriveLetter T -DevDrive -Confirm:$false | Format-List DriveLetter, FileSystemType, Size
+          } else {
+            Format-Volume -DriveLetter T -FileSystem ${{ matrix.filesystem }} -Confirm:$false | Format-List DriveLetter, FileSystemType, Size
+          }
       - name: Measure
         shell: bash
         run: |
           mkdir -p T:/test
-          ./benchmark/PkgSweep.Benchmarks.exe limits 'T:\test' | tee results.md
+          ./benchmark/PkgSweep.Benchmarks.exe stress 'T:\test' | tee results.md
           { echo "## ${{ matrix.filesystem }}"; cat results.md; } >> "$GITHUB_STEP_SUMMARY"

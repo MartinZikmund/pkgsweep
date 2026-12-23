@@ -7,14 +7,14 @@ internal static class TestCache
     public const int VersionsPerPackage = 10;
     public const int FilesPerVersion = 40;
 
-    public static void Create(string root, int packageCount = PackageCount)
+    public static void Create(string root, int packageCount = PackageCount, int fileSize = 4096)
     {
         if (Directory.Exists(root))
         {
             Directory.Delete(root, recursive: true);
         }
 
-        var content = new byte[4096];
+        var content = new byte[fileSize];
         var old = DateTime.UtcNow.AddDays(-365);
         Parallel.For(0, packageCount * VersionsPerPackage, new() { MaxDegreeOfParallelism = 8 }, i =>
         {

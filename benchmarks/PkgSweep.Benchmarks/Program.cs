@@ -15,6 +15,12 @@ if (args is ["limits", var folder])
     return 0;
 }
 
+if (args is ["stress", var stressFolder])
+{
+    DiskLimits.Stress(stressFolder);
+    return 0;
+}
+
 const int Rounds = 3;
 var pkgsweep = Path.GetFullPath(args[0]);
 var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");

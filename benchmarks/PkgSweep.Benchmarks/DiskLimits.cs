@@ -52,4 +52,61 @@ internal static class DiskLimits
                 $"| {(limit < 0 ? "no limit" : limit)} | {delete.Elapsed.TotalSeconds:F1} s | {slowestWrite.TotalMilliseconds:F0} ms | {mostThreads} | {TestCache.CountVersions(root)} |"));
         }
     }
+
+    /// <summary>Forces hundreds of threads and keeps other writers busy, like a cleanup during a few large builds.</summary>
+    public static void Stress(string folder)
+    {
+        const int StressPackages = 300;
+        const int Writers = 12;
+        var root = Path.Combine(folder, "packages");
+        Console.WriteLine($"{StressPackages * 9} versions, {StressPackages * 9 * TestCache.FilesPerVersion} files of 96 KB, {Writers} other writers, {Environment.ProcessorCount} cores");
+        Console.WriteLine();
+        Console.WriteLine("| At once | Delete | Slowest write meanwhile | Writes over 1 s | Most threads | Versions left (expected 300) |");
+        Console.WriteLine("|---|---|---|---|---|---|");
+        foreach (var limit in (int[])[8, 640, 8, 640])
+        {
+            TestCache.Create(root, StressPackages, 96 * 1024);
+            var removable = FallbackRule.SelectRemovable(GlobalPackagesFolder.Scan(root), DateTimeOffset.UtcNow, TimeSpan.FromDays(30));
+            using CancellationTokenSource stop = new();
+            var slowest = new TimeSpan[Writers];
+            var slow = 0;
+            var writers = Enumerable.Range(0, Writers).Select(i => new Thread(() =>
+            {
+                var own = Directory.CreateDirectory(Path.Combine(folder, $"build{i}")).FullName;
+                var content = new byte[64 * 1024];
+                for (var n = 0; !stop.IsCancellationRequested; n++)
+                {
+                    var write = Stopwatch.StartNew();
+                    var file = Path.Combine(own, $"{n % 200}.obj");
+                    File.WriteAllBytes(file, content);
+                    if (n % 3 == 0)
+                    {
+                        File.Delete(file);
+                    }
+
+                    slowest[i] = write.Elapsed > slowest[i] ? write.Elapsed : slowest[i];
+                    if (write.Elapsed > TimeSpan.FromSeconds(1))
+                    {
+                        Interlocked.Increment(ref slow);
+                    }
+                }
+            })).ToList();
+            writers.ForEach(w => w.Start());
+
+            ThreadPool.SetMinThreads(Math.Max(limit, Environment.ProcessorCount), Environment.ProcessorCount);
+            DiskWork.MaxParallel = limit;
+            var mostThreads = 0;
+            using Timer count = new(_ => mostThreads = Math.Max(mostThreads, Process.GetCurrentProcess().Threads.Count), null, 0, 100);
+            var delete = Stopwatch.StartNew();
+            PackageRemover.Remove(root, removable);
+            delete.Stop();
+            stop.Cancel();
+            writers.ForEach(w => w.Join());
+            DiskWork.MaxParallel = 8;
+
+            Console.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"| {limit} | {delete.Elapsed.TotalSeconds:F1} s | {slowest.Max().TotalMilliseconds:F0} ms | {slow} | {mostThreads} | {TestCache.CountVersions(root)} |"));
+        }
+    }
 }
