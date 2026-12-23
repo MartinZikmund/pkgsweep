@@ -1,0 +1,45 @@
+name: Disk limits
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['experiment/**']
+
+permissions:
+  contents: read
+
+env:
+  MSBUILDDISABLENODEREUSE: 1
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        filesystem: [NTFS, ReFS]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet publish benchmarks/PkgSweep.Benchmarks -c Release -o benchmark
+      - name: Create a throwaway ${{ matrix.filesystem }} drive
+        run: |
+          @"
+          create vdisk file="$env:RUNNER_TEMP\test.vhdx" maximum=30720 type=expandable
+          attach vdisk
+          convert gpt
+          create partition primary
+          assign letter=T
+          "@ | Set-Content disk.txt
+          diskpart /s disk.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Format-Volume -DriveLetter T -FileSystem ${{ matrix.filesystem }} -Confirm:$false | Format-List DriveLetter, FileSystemType, Size
+      - name: Measure
+        shell: bash
+        run: |
+          mkdir -p T:/test
+          ./benchmark/PkgSweep.Benchmarks.exe limits 'T:\test' | tee results.md
+          { echo "## ${{ matrix.filesystem }}"; cat results.md; } >> "$GITHUB_STEP_SUMMARY"

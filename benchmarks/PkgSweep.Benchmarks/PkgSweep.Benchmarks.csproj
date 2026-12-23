@@ -2,4 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PkgSweep.Core\PkgSweep.Core.csproj" />
+  </ItemGroup>
 </Project>

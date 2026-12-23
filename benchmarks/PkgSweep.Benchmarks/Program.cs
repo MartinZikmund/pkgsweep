@@ -9,6 +9,12 @@ if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
     return 1;
 }
 
+if (args is ["limits", var folder])
+{
+    DiskLimits.Measure(folder);
+    return 0;
+}
+
 const int Rounds = 3;
 var pkgsweep = Path.GetFullPath(args[0]);
 var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");

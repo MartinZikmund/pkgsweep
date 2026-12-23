@@ -7,7 +7,7 @@ internal static class TestCache
     public const int VersionsPerPackage = 10;
     public const int FilesPerVersion = 40;
 
-    public static void Create(string root)
+    public static void Create(string root, int packageCount = PackageCount)
     {
         if (Directory.Exists(root))
         {
@@ -16,7 +16,7 @@ internal static class TestCache
 
         var content = new byte[4096];
         var old = DateTime.UtcNow.AddDays(-365);
-        Parallel.For(0, PackageCount * VersionsPerPackage, i =>
+        Parallel.For(0, packageCount * VersionsPerPackage, new() { MaxDegreeOfParallelism = 8 }, i =>
         {
             var version = (i % VersionsPerPackage) + 1;
             var library = Directory.CreateDirectory(Path.Combine(root, $"package{i / VersionsPerPackage}", $"{version}.0.0", "lib"));
