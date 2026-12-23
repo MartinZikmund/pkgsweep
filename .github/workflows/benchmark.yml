@@ -44,6 +44,22 @@ jobs:
         run: |
           dotnet tool install -g NuGetCleaner
           fsutil behavior set disablelastaccess 2
+      - name: Move the package cache to a separate drive
+        if: runner.os == 'Windows'
+        run: |
+          @"
+          create vdisk file="$env:RUNNER_TEMP\test.vhdx" maximum=30720 type=expandable
+          attach vdisk
+          convert gpt
+          create partition primary
+          assign letter=T
+          "@ | Set-Content disk.txt
+          diskpart /s disk.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Format-Volume -DriveLetter T -FileSystem NTFS -Confirm:$false
+          New-Item -ItemType Directory T:\nuget
+          Remove-Item "$HOME\.nuget" -Recurse -Force
+          New-Item -ItemType Junction "$HOME\.nuget" -Target T:\nuget
       - name: Run
         shell: bash
         run: |
