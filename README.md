@@ -69,6 +69,7 @@ pkgsweep clean --yes               # delete without asking
 pkgsweep clean --free 20GB --yes   # stop once 20 GB has been freed
 pkgsweep clean --only npm          # only one package manager
 pkgsweep clean --days 90           # keep more
+pkgsweep schedule weekly           # clean every Monday in the background
 ```
 
 All commands and options are in the [command reference](docs/commands.md).
@@ -119,7 +120,7 @@ pkgsweep clean --json --free 20GB
 
 ## What's next
 
-Scheduled cleanups and ready-made downloads come next. After that, there are plans for [a desktop app](https://github.com/MartinZikmund/pkgsweep/issues/2), [an MCP server](https://github.com/MartinZikmund/pkgsweep/issues/3) and [more package managers](https://github.com/MartinZikmund/pkgsweep/issues?q=is%3Aissue+label%3Aecosystem).
+Ready-made downloads come next. After that, there are plans for [a desktop app](https://github.com/MartinZikmund/pkgsweep/issues/2), [an MCP server](https://github.com/MartinZikmund/pkgsweep/issues/3) and [more package managers](https://github.com/MartinZikmund/pkgsweep/issues?q=is%3Aissue+label%3Aecosystem).
 
 ## Contributing
 

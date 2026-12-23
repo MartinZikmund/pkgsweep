@@ -23,7 +23,8 @@ public sealed record CliContext(
     TextWriter Error,
     Func<string?>? AskUser,
     Func<string, bool> AreAccessTimesRecorded,
-    Func<IReadOnlyList<string>> SuggestRoots);
+    Func<IReadOnlyList<string>> SuggestRoots,
+    ScheduleContext Schedule);
 
 public static class ExitCode
 {
@@ -64,12 +65,30 @@ public static class CliApp
         {
             return parseResult.Invoke(new() { Output = context.Output, Error = context.Error, EnableDefaultExceptionHandler = false });
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (IsExpected(e))
         {
             context.Error.WriteLine(e.Message);
             return ExitCode.Failed;
         }
     }
+
+    /// <summary>Whether the message alone tells the user what went wrong.</summary>
+    internal static bool IsExpected(Exception e) => e is IOException or UnauthorizedAccessException or InvalidDataException;
+
+    internal static Option<string> CreateSizeOption(string name, string description)
+    {
+        Option<string> option = new(name) { Description = description };
+        option.Validators.Add(result =>
+        {
+            if (result.Tokens is [var token] && !ByteSize.TryParse(token.Value, out _))
+            {
+                result.AddError($"{name} doesn't understand '{token.Value}'. Use a size like 500MB or 20GB.");
+            }
+        });
+        return option;
+    }
+
+    internal static long? GetSize(ParseResult result, Option<string> option) => ByteSize.TryParse(result.GetValue(option), out var bytes) ? bytes : null;
 
     private static RootCommand CreateRootCommand(CliContext context)
     {
@@ -97,14 +116,7 @@ public static class CliApp
             }
         });
 
-        Option<string> free = new("--free") { Description = "Stop once this much is freed, for example 20GB." };
-        free.Validators.Add(result =>
-        {
-            if (result.Tokens is [var token] && !ByteSize.TryParse(token.Value, out _))
-            {
-                result.AddError($"--free doesn't understand '{token.Value}'. Use a size like 500MB or 20GB.");
-            }
-        });
+        var free = CreateSizeOption("--free", "Stop once this much is freed, for example 20GB.");
         Option<bool> json = new("--json") { Description = "Write JSON for scripts and AI agents, and never ask.", Recursive = true };
 
         Command status = new("status", "Show how big each cache is and how much can go.");
@@ -116,10 +128,12 @@ public static class CliApp
             result.GetValue(yes),
             result.GetValue(all) ? int.MaxValue : PreviewLength,
             SplitNames(result.GetValue(only)),
-            ByteSize.TryParse(result.GetValue(free), out var bytes) ? bytes : null,
+            GetSize(result, free),
             result.GetValue(json))));
 
-        return new("Cleans package caches without deleting packages you still use.") { status, clean, CreateRootsCommand(context, json), json };
+        var schedule = ScheduleCommand.Create(context, json, c => Clean(c, new(TimeSpan.FromDays(DefaultDays), Confirmed: true, MaxItems: int.MaxValue, Cleanable, Free: null, Json: false)));
+
+        return new("Cleans package caches without deleting packages you still use.") { status, clean, CreateRootsCommand(context, json), schedule, json };
     }
 
     private static string[] SplitNames(string? names) =>
@@ -165,7 +179,7 @@ public static class CliApp
     /// <summary>Keeps standard output free for the JSON, and never asks.</summary>
     private static CliContext ForJson(CliContext context) => context with { Output = context.Error, AskUser = null };
 
-    private static void WriteJson<T>(CliContext context, T report, JsonTypeInfo<T> type) => context.Output.WriteLine(JsonSerializer.Serialize(report, type));
+    internal static void WriteJson<T>(CliContext context, T report, JsonTypeInfo<T> type) => context.Output.WriteLine(JsonSerializer.Serialize(report, type));
 
     private static int CountActive(CliContext context, IEnumerable<ProjectInfo> projects) =>
         projects.Count(p => context.Time.GetUtcNow() - p.LastActive <= TimeSpan.FromDays(DefaultDays));

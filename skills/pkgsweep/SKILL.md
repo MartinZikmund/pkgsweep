@@ -26,6 +26,13 @@ Prefer to run step 4 while no build or restore is running.
 | `--days 30` | How recently a project or package must have been used to stay. |
 | `--all` | List every item in `items`, not just the 20 largest. The list can be long. |
 
+## Cleaning regularly
+
+If caches keep filling the disk, suggest a schedule. Turn it on only when the user agrees, because it deletes without asking from then on:
+
+- `pkgsweep schedule weekly --when-free-below 50GB --json` cleans every Monday, if a drive has less than 50 GB free. `daily` and `monthly` work too.
+- `pkgsweep schedule status --json` shows the current schedule, and `pkgsweep schedule off` stops it.
+
 ## Reading the result
 
 Standard output holds only JSON. Messages go to standard error. `version` is 1 and goes up when the format changes in a way that could break you.
