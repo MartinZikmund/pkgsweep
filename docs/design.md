@@ -1,0 +1,154 @@
+# pkgsweep v1 design
+
+Status: approved for v1
+
+pkgsweep cleans package caches without deleting packages you still use. It runs on Windows, macOS and Linux, works for people, scripts and AI agents, and aims to be the fastest tool of its kind.
+
+## Scope
+
+| | v1 | Later |
+|---|---|---|
+| NuGet global packages and HTTP cache | Clean | |
+| npm cache | Clean | |
+| Gradle, Cargo, uv, pnpm, Maven, Go | Report size and the official cleanup command | One issue each |
+| `node_modules`, `bin`, `obj` | | Issue #1 |
+| GUI (Uno Platform + WinUI) | Core library is ready for it | Issue #2, right after v1 |
+| MCP server | | Issue #3 |
+
+## Safety rules
+
+These apply to every command, person, script, agent and schedule.
+
+1. **Preview is the default.** Nothing is deleted without `--yes`, or a "yes" typed in a terminal.
+2. **`--yes` only confirms.** It never turns off a rule below. Removing protected packages takes `--include-protected`, which scheduled runs refuse.
+3. **Keep what can't be downloaded again.** NuGet records each package's source in `.nupkg.metadata`. Packages from a local folder, or with no recorded source, are protected.
+4. **Only touch known cache layouts.** If a folder doesn't look like the cache we expect, skip it and say so. Never follow symlinks or junctions out of the cache.
+5. **When in doubt, keep.** An unreadable project or metadata file protects packages; it never makes them removable.
+
+## NuGet rules
+
+### Global packages
+
+A package version is removable when all of these are true:
+
+- No active project references it.
+- It wasn't used in the last 7 days.
+- It isn't protected by rule 3.
+
+A project is **active** if its project file, restore output or build output changed in the last 30 days (`--days`).
+
+Some packages are used without any project listing them, such as SDK packs, MSBuild SDKs and tools. So if no known project references any version of a package, the **fallback rule** decides:
+
+> Keep the latest stable version, any newer preview, and everything used in the last 30 days.
+
+The same fallback rule covers the whole cache when pkgsweep doesn't know any projects. The output always states which rule removed a package.
+
+"Used" means the newer of the last access and last write time of `.nupkg.metadata`. Some systems don't record access times. pkgsweep detects that and says the fallback rule is less precise there.
+
+### HTTP cache
+
+NuGet reuses these files for 30 minutes by default. Everything older than 24 hours is removable.
+
+### Which folders
+
+`NUGET_PACKAGES`, then `globalPackagesFolder` from NuGet config, then the default folder. If the setting was changed at some point, the old default folder is often still there, so pkgsweep checks it as well.
+
+## npm rules
+
+- Remove cache entries older than 30 days, plus content no remaining entry points to.
+- Remove `_npx` installs not used in the last 30 days.
+
+npm records when an entry was stored, not when it was last used. The worst case is one extra download, because projects have their own copies in `node_modules` and npm repairs missing cache entries itself.
+
+## Finding projects
+
+- **First interactive run:** suggest folders from the recent lists of Visual Studio, VS Code and Rider, plus git worktrees of those repos. The user confirms or edits the list.
+- **Unattended:** never ask. Use the saved list, or the fallback rule if there isn't one.
+- **Managing the list:** `pkgsweep roots add|remove|list|scan`.
+
+Searching whole drives takes minutes, so pkgsweep remembers every project it finds:
+
+- Known projects are rechecked on every run. This is one small file per project, `obj/project.nuget.cache`, which lists every package the project needs.
+- The search for new projects runs again before a cleanup if the last one is more than 7 days old. That matches the 7-day rule above, so a project created since the last search is still covered by the recent use of its packages. If the system doesn't record access times, that protection is missing, so pkgsweep searches before every cleanup instead.
+- If a root is unavailable, such as an unplugged drive, its last known references still count, and the output says so.
+
+## Commands
+
+```
+pkgsweep status
+pkgsweep clean [--yes] [--days 30] [--free 20GB] [--only nuget,npm]
+pkgsweep roots add|remove|list|scan
+pkgsweep schedule daily|weekly|monthly|off|status [--when-free-below 50GB]
+```
+
+`--free` stops once enough space is freed. It removes the stale HTTP cache first because that costs nothing, then the least recently used packages.
+
+### For scripts and AI agents
+
+- `--json` on every command. Standard output contains only JSON, and messages go to standard error. The format has a version number.
+- Without a terminal, or with `--json`, pkgsweep never prompts.
+- `status --json` says whether a cleanup is worth running.
+- The repo includes a short skill file that explains when to run pkgsweep and how to read the result.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Success, including "nothing to clean" |
+| 1 | Failed |
+| 2 | Wrong arguments |
+| 3 | Finished, but some items were skipped or `--free` wasn't reached |
+
+## Deleting
+
+1. Check the package's last use again, in case a build started in the meantime.
+2. Rename the version folder into a trash folder on the same drive. The package disappears in one step, so NuGet never sees half a package.
+3. Delete the trash in parallel. If the process is stopped, the next run finishes the job.
+
+On Windows the rename fails if any file in the folder is open, so packages used by a running build are skipped and reported. macOS and Linux allow the rename, and there step 1 and the 7-day rule are the protection.
+
+Only one cleanup runs at a time.
+
+## Speed
+
+- **Decide first, measure later.** Choosing what to remove needs one small file per package version. Only removable packages have to be measured.
+- **Remember sizes.** A package version doesn't change once it's extracted, so its size is measured once.
+- **Work in parallel**, with a limit so the computer stays usable.
+- **Prove it.** A benchmark creates a test cache with 5,000 package versions and 200,000 files, and compares pkgsweep with NuGetCleaner and dotnet-nuget-gc. Results go in the README, including any we lose.
+
+## Scheduling
+
+Opt-in. Uses Task Scheduler on Windows, launchd on macOS, and systemd user timers on Linux, or cron without systemd. Runs as the current user, never as administrator. Each run writes a short log of what it deleted and why.
+
+## Code
+
+| Project | Contents |
+|---|---|
+| `PkgSweep.Core` | Scanning, rules, deletion. No console output or prompts. Reports progress, supports cancellation, and separates planning from deleting, so the GUI can use it directly. |
+| `PkgSweep.Cli` | Commands and output |
+| `PkgSweep.Tests` | Rules and deletion, tested against real temporary folders |
+| `PkgSweep.Benchmarks` | The comparison above |
+
+- C# on .NET 11, Native AOT, `System.CommandLine`.
+- Every package manager implements the same small interface: find caches, report size, list removable items with a reason. Deletion is shared.
+- Settings and remembered data live in separate files in the usual per-user folders. Deleting the remembered data is always safe.
+- No telemetry and no network access.
+
+## Shipping
+
+- A .NET tool with a native build per platform, and downloads on GitHub Releases: Windows, macOS and Linux, on x64 and Arm64.
+- Winget, Homebrew and an npm wrapper come after v1.
+
+## Build order
+
+1. NuGet `status` and `clean` with the fallback rule, plus the benchmark
+2. Project list and the active-project rule
+3. npm, and size reports for the rest
+4. `--json` format, `--free` and the skill file
+5. Scheduling (moves to v1.1 if v1 gets too big)
+6. Packaging and release
+
+## To confirm with a test before relying on it
+
+- `project.nuget.cache` also lists packages the SDK downloads itself, such as runtime packs. If not, read those from `project.assets.json`.
+- Restoring a new project updates the last access time of `.nupkg.metadata` for packages that were already in the cache. If not, search before every cleanup.
+- A restore brings removed packages back for a project that thinks it's up to date.
+- The recent-project files of Visual Studio, VS Code and Rider can be read without extra native libraries.

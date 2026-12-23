@@ -18,6 +18,7 @@ Package caches grow forever. Most cleanup tools either wipe the whole cache or d
 - **Safe by default:** `clean` only shows a preview until you confirm. Packages that can't be downloaded again are kept.
 - **Size report for other caches**, such as Gradle, Cargo, uv, pnpm, Maven and Go.
 - **Made for scripts and AI agents:** JSON output, clear exit codes and no prompts when run unattended.
+- **Runs on its own if you want it to:** one opt-in command sets up a regular cleanup with your system's own scheduler.
 - **One small native executable** for Windows, macOS and Linux, built with C# and Native AOT.
 
 ```
@@ -25,9 +26,10 @@ pkgsweep status                    # how big each cache is and how much can go
 pkgsweep clean                     # preview what would be deleted, and why
 pkgsweep clean --yes               # delete it
 pkgsweep clean --free 20GB --yes   # stop once 20 GB has been freed
+pkgsweep schedule weekly           # clean up automatically
 ```
 
-Ideas for later versions are in the [issues](https://github.com/MartinZikmund/pkgsweep/issues).
+The full plan is in the [v1 design](docs/design.md). Ideas for later versions are in the [issues](https://github.com/MartinZikmund/pkgsweep/issues).
 
 ## Support
 
