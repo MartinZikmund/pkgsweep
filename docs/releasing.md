@@ -1,0 +1,16 @@
+# Releasing
+
+For maintainers. A version can't be replaced once it's on NuGet, so everything before step 4 can be undone, and nothing after it.
+
+## Once
+
+1. **nuget.org:** [add a trusted publishing policy](https://www.nuget.org/account/trustedpublishing) with owner `MartinZikmund`, repository `pkgsweep`, workflow file `release.yml` and environment `release`.
+2. **GitHub:** create the environment `release` in the repository settings. Add yourself as a required reviewer, and add the secret `NUGET_USER` with your nuget.org user name (not the email).
+
+## Each release
+
+1. Check that CI is green on `main`.
+2. Tag it: `git tag v1.0.0 && git push origin v1.0.0`
+3. The [release workflow](https://github.com/MartinZikmund/pkgsweep/actions/workflows/release.yml) builds and tries all packages, and creates a **draft** release with the downloads. Check the draft.
+4. Approve the job "Publish to NuGet".
+5. Publish the draft.

@@ -67,7 +67,7 @@ pkgsweep uses the scheduler of your system and runs as you, never as administrat
 
 On Windows, macOS and Linux with systemd, it runs only while you're logged in.
 
-Each run writes what it deleted and why to `schedule.log` in [pkgsweep's data folder](#where-pkgsweep-keeps-its-data). If you move pkgsweep to another folder, set the schedule again.
+Each run writes what it deleted and why to `schedule.log` in [pkgsweep's data folder](#where-pkgsweep-keeps-its-data). If you move pkgsweep to another folder, set the schedule again. Updating it with `dotnet tool update` is fine.
 
 ## Exit codes
 

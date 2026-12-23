@@ -5,8 +5,31 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
+  <PropertyGroup>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>pkgsweep</PackageId>
+    <ToolCommandName>pkgsweep</ToolCommandName>
+    <ToolPackageRuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64</ToolPackageRuntimeIdentifiers>
+    <Version>0.0.0-dev</Version>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <Authors>Martin Zikmund</Authors>
+    <Description>Cleans NuGet and npm caches without deleting the packages your projects still need. Fast, safe by default, and ready for scripts and AI agents.</Description>
+    <PackageTags>nuget;npm;cache;cleanup;disk-space;cli;tool</PackageTags>
+    <PackageIcon>logo-128.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/MartinZikmund/pkgsweep</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/MartinZikmund/pkgsweep</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\assets\logo-128.png;README.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />
     <ProjectReference Include="..\PkgSweep.Core\PkgSweep.Core.csproj" />
+  </ItemGroup>
+  <!-- Linking fails without this: https://github.com/dotnet/runtime/issues/136007 -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-x64'">
+    <LinkerArg Include="-Wl,-no_fixup_chains" />
   </ItemGroup>
 </Project>

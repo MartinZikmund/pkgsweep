@@ -5,7 +5,7 @@ using PkgSweep.Core.Scheduling;
 namespace PkgSweep.Cli;
 
 /// <param name="GetScheduler">Finds the system's scheduler, which can mean running a program.</param>
-/// <param name="Executable">What the scheduler runs.</param>
+/// <param name="Executable">The running pkgsweep.</param>
 /// <param name="GetFreeSpace">Returns the free bytes on the drive of a folder.</param>
 public sealed record ScheduleContext(Func<IScheduler> GetScheduler, string Executable, string SettingsFile, string LogFile, Func<string, long> GetFreeSpace);
 
@@ -75,7 +75,8 @@ internal static class ScheduleCommand
 
     private static void TurnOn(CliContext context, IScheduler scheduler, ScheduleSettings settings)
     {
-        scheduler.Install(settings.Frequency, new(context.Schedule.Executable, ["schedule", "run"]));
+        var executable = InstalledTool.GetStablePath(context.Schedule.Executable, context.Locations.GetGlobalPackagesFolders());
+        scheduler.Install(settings.Frequency, new(executable, ["schedule", "run"]));
         settings.Save(context.Schedule.SettingsFile);
     }
 

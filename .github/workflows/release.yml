@@ -1,0 +1,72 @@
+name: Release
+
+# See docs/releasing.md.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    uses: ./.github/workflows/package.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  github:
+    name: Draft GitHub release
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: download-*
+          merge-multiple: true
+          path: downloads
+      - name: Create draft
+        working-directory: downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" * --draft --verify-tag --generate-notes --title "pkgsweep ${GITHUB_REF_NAME#v}"
+
+  nuget:
+    name: Publish to NuGet
+    needs: package
+    runs-on: ubuntu-latest
+    # Waits for the approval configured for this environment.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: packages
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Push
+        env:
+          API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          push() { dotnet nuget push "$1" --source https://api.nuget.org/v3/index.json --api-key "$API_KEY" --skip-duplicate; }
+          # The main package goes last, because installing it fails until the others are there.
+          main="packages/pkgsweep.${GITHUB_REF_NAME#v}.nupkg"
+          for package in packages/*.nupkg; do
+            if [ "$package" != "$main" ]; then push "$package"; fi
+          done
+          push "$main"
