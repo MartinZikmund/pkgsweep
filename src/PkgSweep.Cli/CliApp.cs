@@ -12,6 +12,7 @@ namespace PkgSweep.Cli;
 /// <param name="LockFile">Held while deleting, so only one cleanup runs at a time.</param>
 /// <param name="SuggestRoots">Finds folders that probably hold the user's projects.</param>
 /// <param name="AskUser">Reads an answer, or null when nobody is there to answer.</param>
+/// <param name="SetColor">Changes the text color, where null is the normal one. Missing when there is no terminal, or it's too narrow for the logo.</param>
 public sealed record CliContext(
     NuGetLocations Locations,
     NpmLocations Npm,
@@ -24,7 +25,8 @@ public sealed record CliContext(
     Func<string?>? AskUser,
     Func<string, bool> AreAccessTimesRecorded,
     Func<IReadOnlyList<string>> SuggestRoots,
-    ScheduleContext Schedule);
+    ScheduleContext Schedule,
+    Action<ConsoleColor?>? SetColor = null);
 
 public static class ExitCode
 {
@@ -49,6 +51,11 @@ public static class CliApp
 
     public static int Run(string[] args, CliContext context)
     {
+        if (args.Length == 0 && context.SetColor is not null)
+        {
+            Logo.Write(context.Output, context.SetColor);
+        }
+
         var parseResult = CreateRootCommand(context).Parse(args.Length == 0 ? ["--help"] : args);
         if (parseResult.Errors.Count > 0)
         {
