@@ -43,7 +43,7 @@ Some packages are used without any project listing them, such as SDK packs, MSBu
 
 The same fallback rule covers the whole cache when pkgsweep doesn't know any projects. The output always states which rule removed a package.
 
-"Used" means the newer of the last access and last write time of `.nupkg.metadata`. Some systems don't record access times. pkgsweep detects that and says the fallback rule is less precise there.
+"Used" means the last time any file in the package was read, or `.nupkg.metadata` was written. The metadata file alone isn't enough, because a build that skips restore only reads the libraries. Some systems don't record access times. pkgsweep detects that and says the fallback rule is less precise there.
 
 ### HTTP cache
 
@@ -111,7 +111,8 @@ Only one cleanup runs at a time.
 
 - **Decide first, measure later.** Choosing what to remove needs one small file per package version. Only removable packages have to be measured.
 - **Remember sizes.** A package version doesn't change once it's extracted, so its size is measured once.
-- **Work in parallel**, with a limit so the computer stays usable.
+- **Work in parallel**, at most eight disk operations at once. More is hardly faster and slows down other programs.
+- **Back off when the drive struggles.** Between packages, pkgsweep checks how fast the drive accepts a small write. It pauses while that takes over a second, and stops after a minute of pauses. The next run finishes the job.
 - **Prove it.** A benchmark creates a test cache with 5,000 package versions and 200,000 files, and compares pkgsweep with NuGetCleaner and dotnet-nuget-gc. Results go in the README, including any we lose.
 
 ## Scheduling
