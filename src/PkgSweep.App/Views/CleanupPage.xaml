@@ -39,7 +39,8 @@
             <TextBlock AutomationProperties.AutomationId="Headline"
                        AutomationProperties.HeadingLevel="Level1"
                        Style="{StaticResource TitleLargeTextBlockStyle}"
-                       Text="{x:Bind ViewModel.Headline, Mode=OneWay}" />
+                       Text="{x:Bind ViewModel.Headline, Mode=OneWay}"
+                       TextWrapping="Wrap" />
             <TextBlock AutomationProperties.AutomationId="Subline"
                        AutomationProperties.LiveSetting="Polite"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"

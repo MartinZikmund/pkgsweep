@@ -111,6 +111,29 @@ public sealed class CleanupViewModelTests
     }
 
     [TestMethod]
+    public async Task Stop_KeepsWhatWasNotReached()
+    {
+        var old = _app.WritePackage("moq", "1.0.0");
+        _app.WritePackage("moq", "2.0.0");
+        var viewModel = await CreateAsync();
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(viewModel.State) && viewModel.IsCleaning)
+            {
+                viewModel.StopCommand.Execute(null);
+                Assert.IsFalse(viewModel.StopCommand.CanExecute(null));
+            }
+        };
+
+        await viewModel.CleanCommand.ExecuteAsync(null);
+
+        Assert.IsTrue(Directory.Exists(old));
+        Assert.StartsWith("Stopped", viewModel.Notice!.Title);
+        Assert.AreEqual(CleanupState.Ready, viewModel.State);
+        Assert.IsTrue(viewModel.CleanCommand.CanExecute(null));
+    }
+
+    [TestMethod]
     public async Task NothingSelected_IsNotTheSameAsNothingToClean()
     {
         _app.WriteOldDownload(5000);
