@@ -1,0 +1,16 @@
+<UserControl x:Class="PkgSweep.App.Views.ConfirmContent"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel Spacing="12">
+    <ItemsControl ItemsSource="{x:Bind Groups}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <TextBlock Text="{x:Bind}" TextWrapping="Wrap" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+               Text="They're deleted right away, without the recycle bin. NuGet and npm download them again when a project needs them."
+               TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

@@ -12,7 +12,7 @@ pkgsweep cleans package caches without deleting packages you still use. It runs 
 | npm cache | Clean | |
 | Gradle, Cargo, uv, pnpm, Maven, Go | Report size and the official cleanup command | One issue each |
 | `node_modules`, `bin`, `obj` | | Issue #1 |
-| GUI (Uno Platform + WinUI) | Core library is ready for it | Issue #2, right after v1 |
+| Desktop app (Uno Platform + WinUI) | | Issue #2, see [App](#app) |
 | MCP server | | Issue #3 |
 
 ## Safety rules
@@ -138,7 +138,9 @@ Opt-in with `pkgsweep schedule daily|weekly|monthly`, at noon. Uses Task Schedul
 
 | Project | Contents |
 |---|---|
-| `PkgSweep.Core` | Scanning, rules, deletion. No console output or prompts. Reports progress, supports cancellation, and separates planning from deleting, so the GUI can use it directly. |
+| `PkgSweep.Core` | Scanning, rules, deletion. No console output or prompts. Reports progress, supports cancellation, and separates planning from deleting, so the app can use it directly. |
+| `PkgSweep.App.ViewModels` | What the app shows and does, without any UI, so it's covered by the tests |
+| `PkgSweep.App` | The desktop app's pages |
 | `PkgSweep.Cli` | Commands and output |
 | `PkgSweep.Tests` | Rules and deletion, tested against real temporary folders |
 | `PkgSweep.Benchmarks` | The comparison above |
@@ -147,6 +149,18 @@ Opt-in with `pkgsweep schedule daily|weekly|monthly`, at noon. Uses Task Schedul
 - Every package manager implements the same small interface: find caches, report size, list removable items with a reason. Deletion is shared.
 - Settings and remembered data live in separate files in the usual per-user folders. Deleting the remembered data is always safe.
 - No telemetry and no network access.
+
+## App
+
+An optional desktop app for Windows, macOS and Linux, built with Uno Platform and WinUI. It uses the core library directly, so it follows the same rules and safety checks as the command line, and shares its project list and its lock.
+
+- **Cleanup** shows what can go, why, and how much stays. Everything is selected at first, and the user can keep a whole group. Nothing is deleted without a confirmation.
+- **Projects** manages the folders that are searched for projects.
+- A preview older than ten minutes is refreshed before the confirmation, because a project may need a package by now.
+- The storage bar has one strong color, for what can go. Everything that stays is a shade of gray, told apart by brightness and labels, so it works for color-blind users too.
+- It has no settings for the 30 days and for packages that always stay. Those remain in the command line.
+
+To try it without touching the real caches, start a debug build with `--root <folder>`. All caches and settings then live in that folder. `--light` forces the light theme.
 
 ## Shipping
 

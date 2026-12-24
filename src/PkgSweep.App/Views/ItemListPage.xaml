@@ -1,0 +1,85 @@
+<Page x:Class="PkgSweep.App.Views.ItemListPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:PkgSweep.App.Views"
+      xmlns:vm="using:PkgSweep.App.ViewModels">
+  <Grid MaxWidth="1000" Padding="36,24,36,0" RowSpacing="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition />
+    </Grid.RowDefinitions>
+
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition />
+      </Grid.ColumnDefinitions>
+      <Button Padding="8"
+              AutomationProperties.AutomationId="Back"
+              AutomationProperties.Name="Back"
+              Click="OnBack"
+              Style="{StaticResource SubtleButtonStyle}"
+              ToolTipService.ToolTip="Back">
+        <FontIcon FontSize="16" Glyph="&#xE72B;" />
+      </Button>
+      <TextBlock Grid.Column="1"
+                 VerticalAlignment="Center"
+                 AutomationProperties.HeadingLevel="Level1"
+                 Style="{StaticResource SubtitleTextBlockStyle}"
+                 Text="{x:Bind ViewModel.Group.Title, Mode=OneWay}"
+                 TextWrapping="Wrap" />
+    </Grid>
+
+    <TextBlock Grid.Row="1"
+               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+               Text="{x:Bind ViewModel.Group.Description, Mode=OneWay}"
+               TextWrapping="Wrap" />
+
+    <TextBox Grid.Row="2"
+             Width="320"
+             HorizontalAlignment="Left"
+             AutomationProperties.AutomationId="Search"
+             AutomationProperties.Name="Search"
+             PlaceholderText="Search"
+             Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+    <ListView Grid.Row="3"
+              AutomationProperties.AutomationId="Items"
+              AutomationProperties.Name="Packages that can go"
+              ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+              SelectionMode="None">
+      <ListView.ItemContainerStyle>
+        <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+      </ListView.ItemContainerStyle>
+      <ListView.ItemTemplate>
+        <DataTemplate x:DataType="vm:CleanupItem">
+          <Grid ColumnSpacing="16" ToolTipService.ToolTip="{x:Bind Folder}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="80" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="{x:Bind Name}" />
+              <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Version}" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SecondaryTextStyle}">
+              <Run Text="Last used" /> <Run Text="{x:Bind LastUsedText}" />
+            </TextBlock>
+            <TextBlock Grid.Column="2" HorizontalTextAlignment="Right" Text="{x:Bind SizeText}" />
+          </Grid>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+    <TextBlock Grid.Row="3"
+               Margin="0,24"
+               HorizontalAlignment="Center"
+               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+               Text="No package matches your search."
+               Visibility="{x:Bind local:Ui.ShowIf(ViewModel.IsEmpty), Mode=OneWay}" />
+  </Grid>
+</Page>
