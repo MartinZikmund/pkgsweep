@@ -160,11 +160,20 @@ An optional desktop app for Windows, macOS and Linux, built with Uno Platform an
 - The storage bar has one strong color, for what can go. Everything that stays is a shade of gray, told apart by brightness and labels, so it works for color-blind users too.
 - It has no settings for the 30 days and for packages that always stay. Those remain in the command line.
 
-To try it without touching the real caches, start a debug build with `--root <folder>`. All caches and settings then live in that folder. `--light` forces the light theme.
+To try it without touching the real caches, start it with `--root <folder>`. All caches and settings then live in that folder. `--light` forces the light theme. `.github/scripts/demo-caches.py <folder>` fills a folder with made-up caches.
+
+The downloads contain .NET, so users don't need to install it. They aren't native builds like the command line, although that works and would be smaller:
+
+- Uno Platform's accessibility on Windows doesn't work in a native build, so a screen reader finds nothing.
+- Bindings can fail without an error. In a test, all groups looked deselected although they were selected.
+- A native build starts at most 0.25 seconds faster. On Windows x64, there was no difference.
+
+On macOS, `.github/scripts/create-mac-app.sh` creates the app bundle. Uno Platform can do that too, but its bundles don't start with .NET 11 yet.
 
 ## Shipping
 
 - A .NET tool with a native build per platform, and downloads on GitHub Releases: Windows, macOS and Linux, on x64 and Arm64.
+- The app has its own downloads, so the command line stays small.
 - Winget, Homebrew and an npm wrapper come after v1.
 
 ## Build order

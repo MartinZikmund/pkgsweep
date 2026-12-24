@@ -28,14 +28,13 @@ public sealed partial class Shell : UserControl
 
     private static AppServices CreateServices()
     {
-#if DEBUG
         // Tries the app on a throwaway folder instead of the real caches.
         var arguments = Environment.GetCommandLineArgs();
         if (Array.IndexOf(arguments, "--root") is >= 0 and var index && index + 1 < arguments.Length)
         {
             return AppServices.ForFolder(arguments[index + 1], TimeProvider.System, AccessTimes.AreRecorded, () => [Path.Combine(arguments[index + 1], "code")]);
         }
-#endif
+
         return AppServices.ForCurrentUser();
     }
 

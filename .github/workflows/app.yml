@@ -1,0 +1,98 @@
+name: App
+
+# Builds the desktop app for all platforms, and tries each download with made-up caches.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version. A leading "v" is ignored.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Not VERSION: MSBuild would use that as the version of every project.
+  PKGSWEEP_VERSION: ${{ inputs.version }}
+
+jobs:
+  app:
+    name: ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { rid: win-x64, os: windows-latest }
+          - { rid: win-arm64, os: windows-11-arm }
+          - { rid: linux-x64, os: ubuntu-22.04 }
+          - { rid: linux-arm64, os: ubuntu-22.04-arm }
+          - { rid: osx-x64, os: macos-15-intel }
+          - { rid: osx-arm64, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      RID: ${{ matrix.rid }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Publish
+        run: |
+          # Uno creates an installer on Windows without PackageFormat=folder
+          dotnet publish src/PkgSweep.App -c Release -f net11.0-desktop -r "$RID" -p:PackageFormat=folder -p:SelfContained=true -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:Version="${PKGSWEEP_VERSION#v}"
+      - name: Create download
+        run: |
+          published="$PWD/src/PkgSweep.App/bin/Release/net11.0-desktop/$RID/publish"
+          mkdir -p downloads staging/pkgsweep-app tried
+          case $RUNNER_OS in
+            macOS)
+              .github/scripts/create-mac-app.sh "$published" staging/pkgsweep.app "${PKGSWEEP_VERSION#v}"
+              ditto -c -k --keepParent staging/pkgsweep.app "downloads/pkgsweep-app-$RID.zip"
+              ditto -x -k "downloads/pkgsweep-app-$RID.zip" tried
+              codesign --verify --deep --strict tried/pkgsweep.app
+              app=tried/pkgsweep.app/Contents/MacOS/pkgsweep-app ;;
+            Windows)
+              cp -r "$published/." staging/pkgsweep-app/
+              (cd staging/pkgsweep-app && 7z a "../../downloads/pkgsweep-app-$RID.zip" . > /dev/null)
+              7z x "downloads/pkgsweep-app-$RID.zip" -otried > /dev/null
+              app=tried/pkgsweep-app.exe ;;
+            Linux)
+              cp -r "$published/." staging/pkgsweep-app/
+              tar -czf "downloads/pkgsweep-app-$RID.tar.gz" -C staging pkgsweep-app
+              tar -xzf "downloads/pkgsweep-app-$RID.tar.gz" -C tried
+              app=tried/pkgsweep-app/pkgsweep-app ;;
+          esac
+          ls -l downloads "$(dirname "$app")"
+          [ -n "$(find tried -name THIRD-PARTY-NOTICES.txt)" ]
+          echo "APP=$PWD/$app" >> "$GITHUB_ENV"
+      - name: Create made-up caches
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then python .github/scripts/demo-caches.py "$(cygpath -m "$PWD/caches")"; else python3 .github/scripts/demo-caches.py "$PWD/caches"; fi
+      - name: Try on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .github/scripts/try-app.ps1 tried/pkgsweep-app.exe caches screenshots
+      - name: Try on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y xvfb xdotool imagemagick openbox > /dev/null
+          xvfb-run -s '-screen 0 1280x900x24' bash -c 'openbox & sleep 1; .github/scripts/try-app.sh "$APP" "$PWD/caches" screenshots'
+      - name: Try on macOS
+        if: runner.os == 'macOS'
+        run: .github/scripts/try-app.sh "$APP" "$PWD/caches" screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-${{ matrix.rid }}
+          path: screenshots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: download-app-${{ matrix.rid }}
+          path: downloads/*
+          if-no-files-found: error
