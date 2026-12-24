@@ -6,7 +6,7 @@
 [![NuGet](https://img.shields.io/nuget/v/pkgsweep.svg)](https://www.nuget.org/packages/pkgsweep)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A fast command-line tool that cleans your NuGet and npm caches **without deleting the packages your projects still need**. It runs on Windows, macOS and Linux, on x64 and Arm64.
+A fast command-line tool that cleans your NuGet and npm caches **without deleting the packages your projects still need**. It runs on Windows, macOS and Linux, on x64 and Arm64. Prefer a window to a terminal? There's [an app](#desktop-app) too.
 
 ## Why
 
@@ -50,7 +50,7 @@ dotnet tool install -g pkgsweep
 
 To try it without installing, run `dnx pkgsweep status`.
 
-Without .NET, download the file for your system from the [latest release](https://github.com/MartinZikmund/pkgsweep/releases/latest). It's a single executable. The downloads aren't signed, so Windows and macOS may warn you the first time. On macOS, `xattr -d com.apple.quarantine pkgsweep` removes the block.
+Without .NET, download `pkgsweep` for your system from the [latest release](https://github.com/MartinZikmund/pkgsweep/releases/latest). It's a single executable. The files called `pkgsweep-app` are the [desktop app](#desktop-app). The downloads aren't signed, so Windows and macOS may warn you the first time. On macOS, `xattr -d com.apple.quarantine pkgsweep` removes the block.
 
 pkgsweep runs on Windows 10 and 11, macOS 14 or newer, and Linux distributions with glibc 2.34 or newer, such as Ubuntu 22.04, Debian 12 and RHEL 9. Alpine isn't supported yet.
 
@@ -75,6 +75,20 @@ pkgsweep schedule weekly           # clean every Monday in the background
 ```
 
 All commands and options are in the [command reference](docs/commands.md).
+
+## Desktop app
+
+<img src="docs/images/app.png" width="700" alt="The pkgsweep app: 11.1 GB of 16.7 GB can go, in five groups with checkboxes, such as NuGet packages your projects don't need">
+
+The app shows what can go and why, and deletes only what you leave selected. It follows the same rules as the command line and uses the same list of project folders. You can use one without the other.
+
+Download `pkgsweep-app` for your system from the [latest release](https://github.com/MartinZikmund/pkgsweep/releases/latest) and unpack it. It includes .NET, so there's nothing else to install.
+
+- **Windows:** start `pkgsweep-app.exe`. If Windows warns you, choose "More info", then "Run anyway".
+- **macOS:** move `pkgsweep.app` to your Applications folder, then remove the block with `xattr -dr com.apple.quarantine /Applications/pkgsweep.app`.
+- **Linux:** start `pkgsweep-app`. It needs a desktop with X11 or XWayland, and `libfontconfig`.
+
+The warnings appear because the downloads aren't signed yet.
 
 ## Safe by default
 
@@ -122,7 +136,7 @@ pkgsweep clean --json --free 20GB
 
 ## What's next
 
-There are plans for [a desktop app](https://github.com/MartinZikmund/pkgsweep/issues/2), [an MCP server](https://github.com/MartinZikmund/pkgsweep/issues/3) and [more package managers](https://github.com/MartinZikmund/pkgsweep/issues?q=is%3Aissue+label%3Aecosystem).
+There are plans for [an MCP server](https://github.com/MartinZikmund/pkgsweep/issues/3) and [more package managers](https://github.com/MartinZikmund/pkgsweep/issues?q=is%3Aissue+label%3Aecosystem).
 
 ## Contributing
 
@@ -133,6 +147,8 @@ dotnet test
 dotnet format
 dotnet publish src/PkgSweep.Cli -c Release -o publish
 ```
+
+The [design](docs/design.md#app) explains how to try the app without touching your real caches.
 
 The tests use temporary folders and never touch your real caches.
 
