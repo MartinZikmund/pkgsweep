@@ -47,10 +47,17 @@ public sealed partial class App : Application
         // The window works in physical pixels. The margin leaves space for the taskbar.
         var screen = DisplayInformation.GetForCurrentView();
 #pragma warning disable Uno0001 // It works on all desktop systems
-        window.AppWindow.Resize(new SizeInt32(
-            (int)Math.Min(Width * scale, screen.ScreenWidthInRawPixels * MaxScreenShare),
-            (int)Math.Min(Height * scale, screen.ScreenHeightInRawPixels * MaxScreenShare)));
+        var (screenWidth, screenHeight) = (screen.ScreenWidthInRawPixels, screen.ScreenHeightInRawPixels);
 #pragma warning restore Uno0001
+        if (OperatingSystem.IsMacOS() && screenWidth < screenHeight)
+        {
+            // Uno mixes them up there
+            (screenWidth, screenHeight) = (screenHeight, screenWidth);
+        }
+
+        window.AppWindow.Resize(new SizeInt32(
+            (int)Math.Min(Width * scale, screenWidth * MaxScreenShare),
+            (int)Math.Min(Height * scale, screenHeight * MaxScreenShare)));
         if (window.AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.PreferredMinimumWidth = (int)(MinWidth * scale);
