@@ -77,9 +77,13 @@ try {
     $addFolder = (Find AddFolder).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
     $job = Start-ThreadJob { ($using:addFolder).Invoke() }
     # The window class of all system dialogs
-    $dialog = Wait-Until 'folder dialog' { $w = [Native]::FindWindow('#32770', [NullString]::Value); if ($w -ne 0) { $w } }
-    [void] [Native]::PostMessage($dialog, 0x10, 0, 0)
-    Wait-Until 'folder dialog closed' { [Native]::FindWindow('#32770', [NullString]::Value) -eq 0 } | Out-Null
+    Wait-Until 'folder dialog' { [Native]::FindWindow('#32770', [NullString]::Value) -ne 0 } | Out-Null
+    Wait-Until 'folder dialog closed' {
+        # Again and again, because it ignores this while it's still opening
+        $dialog = [Native]::FindWindow('#32770', [NullString]::Value)
+        [void] [Native]::PostMessage($dialog, 0x10, 0, 0)
+        $dialog -eq 0
+    } | Out-Null
     Receive-Job $job -Wait
     Save-Screenshot 2-projects
 
