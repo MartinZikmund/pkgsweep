@@ -35,3 +35,8 @@ jobs:
     uses: ./.github/workflows/package.yml
     with:
       version: v0.0.0-ci.${{ github.run_number }}
+
+  app:
+    uses: ./.github/workflows/app.yml
+    with:
+      version: v0.0.0-ci.${{ github.run_number }}
