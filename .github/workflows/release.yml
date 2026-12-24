@@ -14,9 +14,14 @@ jobs:
     with:
       version: ${{ github.ref_name }}
 
+  app:
+    uses: ./.github/workflows/app.yml
+    with:
+      version: ${{ github.ref_name }}
+
   github:
     name: Draft GitHub release
-    needs: package
+    needs: [package, app]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -38,7 +43,7 @@ jobs:
 
   nuget:
     name: Publish to NuGet
-    needs: package
+    needs: [package, app]
     runs-on: ubuntu-latest
     # Waits for the approval configured for this environment.
     environment: release
