@@ -1,7 +1,8 @@
 # Uses the desktop app on Windows the way a person would: keeps one group, adds a project folder and cleans.
 # Usage: try-app.ps1 <app> <folder with made-up caches> <folder for screenshots>
-param([string] $App, [string] $Caches, [string] $Shots)
+param([string] $Path, [string] $Caches, [string] $Shots)
 $ErrorActionPreference = 'Stop'
+$Caches = (Resolve-Path $Caches).Path
 Add-Type -AssemblyName System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System;
@@ -58,7 +59,7 @@ function Show-Memory { $app.Refresh(); Write-Host "Memory: $([int] ($app.Working
 $versions = Get-VersionCount
 $npm = Get-NpmCount
 $time = [Diagnostics.Stopwatch]::StartNew()
-$app = Start-Process $App -ArgumentList '--root', $Caches -PassThru
+$app = Start-Process $Path -ArgumentList '--root', $Caches -PassThru
 try {
     Wait-Until 'window' { $app.Refresh(); $app.MainWindowHandle -ne 0 } | Out-Null
     Write-Host "Window after $($time.ElapsedMilliseconds) ms"
@@ -72,10 +73,14 @@ try {
     Press (Find ChooseFolders)
     Press (Wait-Until 'suggested folder' { Find-Named Add })
     Wait-Until 'folder was added' { Find SearchProjects } | Out-Null
-    Press (Find AddFolder)
+    # Separately, because it only returns once the dialog is closed
+    $addFolder = (Find AddFolder).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+    $job = Start-ThreadJob { ($using:addFolder).Invoke() }
     # The window class of all system dialogs
     $dialog = Wait-Until 'folder dialog' { $w = [Native]::FindWindow('#32770', [NullString]::Value); if ($w -ne 0) { $w } }
     [void] [Native]::PostMessage($dialog, 0x10, 0, 0)
+    Wait-Until 'folder dialog closed' { [Native]::FindWindow('#32770', [NullString]::Value) -eq 0 } | Out-Null
+    Receive-Job $job -Wait
     Save-Screenshot 2-projects
 
     (Find NavCleanup).GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()

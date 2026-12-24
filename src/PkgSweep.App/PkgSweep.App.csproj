@@ -22,6 +22,8 @@
     <!-- The same as assets/logo.svg, but the macOS app only gets an icon with this name -->
     <UnoIcon Include="Assets\icon.svg" />
     <Content Include="..\..\assets\logo-48.png" Link="Assets\logo.png" />
+    <Content Include="..\..\LICENSE" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PkgSweep.App.ViewModels\PkgSweep.App.ViewModels.csproj" />

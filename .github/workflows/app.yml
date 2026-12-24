@@ -52,21 +52,22 @@ jobs:
           mkdir -p downloads staging/pkgsweep-app tried
           case $RUNNER_OS in
             macOS)
-              ditto -c -k --keepParent "$published/pkgsweep-app.app" "downloads/pkgsweep-app-$RID.zip"
+              ditto -c -k --keepParent "$published/pkgsweep.app" "downloads/pkgsweep-app-$RID.zip"
               ditto -x -k "downloads/pkgsweep-app-$RID.zip" tried
-              app=tried/pkgsweep-app.app/Contents/MacOS/pkgsweep-app ;;
+              app=$(echo tried/pkgsweep.app/Contents/MacOS/*) ;;
             Windows)
-              cp -r "$published/." LICENSE staging/pkgsweep-app/
+              cp -r "$published/." staging/pkgsweep-app/
               (cd staging/pkgsweep-app && 7z a "../../downloads/pkgsweep-app-$RID.zip" . > /dev/null)
               7z x "downloads/pkgsweep-app-$RID.zip" -otried > /dev/null
               app=tried/pkgsweep-app.exe ;;
             Linux)
-              cp -r "$published/." LICENSE staging/pkgsweep-app/
+              cp -r "$published/." staging/pkgsweep-app/
               tar -czf "downloads/pkgsweep-app-$RID.tar.gz" -C staging pkgsweep-app
               tar -xzf "downloads/pkgsweep-app-$RID.tar.gz" -C tried
               app=tried/pkgsweep-app/pkgsweep-app ;;
           esac
-          ls -l downloads; ls -l "$(dirname $app)"
+          ls -l downloads; find tried | head -n 60
+          find tried -name THIRD-PARTY-NOTICES.txt | grep .
           echo "APP=$PWD/$app" >> "$GITHUB_ENV"
       - name: Create made-up caches
         run: |
@@ -74,7 +75,7 @@ jobs:
       - name: Try on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: .github/scripts/try-app.ps1 tried/pkgsweep-app.exe "$PWD/caches".Replace('\', '/') screenshots
+        run: .github/scripts/try-app.ps1 tried/pkgsweep-app.exe caches screenshots
       - name: Try on Linux
         if: runner.os == 'Linux'
         run: |
