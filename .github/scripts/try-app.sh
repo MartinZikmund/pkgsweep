@@ -13,9 +13,14 @@ if [ "$(uname)" = Linux ]; then
   import -window root "$3/1-start.png"
 else
   sleep 10
-  screencapture -x "$3/1-start.png"
-  # Prints the names of the app's windows
-  osascript -e "tell application \"System Events\" to get name of windows of (first process whose unix id is $app)"
+  window=$(swift -e "
+    import CoreGraphics
+    for window in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    where window[\"kCGWindowOwnerPID\"] as! Int == $app && window[\"kCGWindowName\"] as? String == \"pkgsweep\" {
+      print(window[\"kCGWindowNumber\"]!)
+    }")
+  # Only this window, because a system dialog may cover it
+  screencapture -x -o -l "${window:?There is no window}" "$3/1-start.png"
 fi
 kill -0 $app
 echo "Memory: $(($(ps -o rss= -p $app) / 1024)) MB"

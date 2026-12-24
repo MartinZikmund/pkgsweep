@@ -43,17 +43,18 @@ jobs:
           global-json-file: global.json
       - name: Publish
         run: |
-          # An app bundle on macOS, a folder with few files elsewhere. The "-" is a signature without a certificate, which Apple silicon requires.
-          if [ "$RUNNER_OS" = macOS ]; then format="-p:PackageFormat=app -p:CodesignKey=-"; else format="-p:PackageFormat=folder -p:PublishSingleFile=true"; fi
-          dotnet publish src/PkgSweep.App -c Release -f net11.0-desktop -r "$RID" -p:SelfContained=true -p:PublishReadyToRun=true $format -p:Version="${PKGSWEEP_VERSION#v}"
+          # Uno creates an installer on Windows without PackageFormat=folder
+          dotnet publish src/PkgSweep.App -c Release -f net11.0-desktop -r "$RID" -p:PackageFormat=folder -p:SelfContained=true -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:Version="${PKGSWEEP_VERSION#v}"
       - name: Create download
         run: |
           published="$PWD/src/PkgSweep.App/bin/Release/net11.0-desktop/$RID/publish"
           mkdir -p downloads staging/pkgsweep-app tried
           case $RUNNER_OS in
             macOS)
-              ditto -c -k --keepParent "$published/pkgsweep.app" "downloads/pkgsweep-app-$RID.zip"
+              .github/scripts/create-mac-app.sh "$published" staging/pkgsweep.app "${PKGSWEEP_VERSION#v}"
+              ditto -c -k --keepParent staging/pkgsweep.app "downloads/pkgsweep-app-$RID.zip"
               ditto -x -k "downloads/pkgsweep-app-$RID.zip" tried
+              codesign --verify --deep --strict tried/pkgsweep.app
               app=tried/pkgsweep.app/Contents/MacOS/pkgsweep-app ;;
             Windows)
               cp -r "$published/." staging/pkgsweep-app/
@@ -66,8 +67,8 @@ jobs:
               tar -xzf "downloads/pkgsweep-app-$RID.tar.gz" -C tried
               app=tried/pkgsweep-app/pkgsweep-app ;;
           esac
-          ls -l downloads; find tried | head -n 60
-          find tried -name THIRD-PARTY-NOTICES.txt | grep .
+          ls -l downloads "$(dirname "$app")"
+          [ -n "$(find tried -name THIRD-PARTY-NOTICES.txt)" ]
           echo "APP=$PWD/$app" >> "$GITHUB_ENV"
       - name: Create made-up caches
         run: |

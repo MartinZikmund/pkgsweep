@@ -166,7 +166,9 @@ The downloads contain .NET, so users don't need to install it. They aren't nativ
 
 - Uno Platform's accessibility on Windows doesn't work in a native build, so a screen reader finds nothing.
 - Bindings can fail without an error. In a test, all groups looked deselected although they were selected.
-- On Windows, a native build started only 0.1 seconds faster.
+- A native build starts at most 0.25 seconds faster. On Windows x64, there was no difference.
+
+On macOS, `.github/scripts/create-mac-app.sh` creates the app bundle. Uno Platform can do that too, but its bundles don't start with .NET 11 yet.
 
 ## Shipping
 
