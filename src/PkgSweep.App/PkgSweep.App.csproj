@@ -2,7 +2,11 @@
   <PropertyGroup>
     <TargetFramework />
     <TargetFrameworks>net11.0-desktop</TargetFrameworks>
-    <OutputType>Exe</OutputType>
+    <!-- Exe would open a console window on Windows -->
+    <OutputType>WinExe</OutputType>
+    <!-- pkgsweep is the command line -->
+    <AssemblyName>pkgsweep-app</AssemblyName>
+    <RootNamespace>PkgSweep.App</RootNamespace>
     <UnoSingleProject>true</UnoSingleProject>
     <UnoFeatures>SkiaRenderer</UnoFeatures>
     <!-- Hot Reload works without it, and its overlay covers the app -->

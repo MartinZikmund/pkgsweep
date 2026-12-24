@@ -17,12 +17,10 @@ public sealed partial class App : Application
     public App()
     {
         InitializeComponent();
-#if DEBUG
         if (Environment.GetCommandLineArgs().Contains("--light"))
         {
             RequestedTheme = ApplicationTheme.Light;
         }
-#endif
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
