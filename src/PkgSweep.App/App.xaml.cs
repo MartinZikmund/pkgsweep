@@ -2,6 +2,7 @@ using Microsoft.UI.Windowing;
 using PkgSweep.App.Views;
 using Uno.Resizetizer;
 using Windows.Graphics;
+using Windows.Graphics.Display;
 
 namespace PkgSweep.App;
 
@@ -11,6 +12,7 @@ public sealed partial class App : Application
     private const int Height = 760;
     private const int MinWidth = 560;
     private const int MinHeight = 480;
+    private const double MaxScreenShare = 0.85;
 
     private Window? _window;
 
@@ -42,8 +44,13 @@ public sealed partial class App : Application
 
     private static void SetSize(Window window, double scale)
     {
-        // The window works in physical pixels.
-        window.AppWindow.Resize(new SizeInt32((int)(Width * scale), (int)(Height * scale)));
+        // The window works in physical pixels. The margin leaves space for the taskbar.
+        var screen = DisplayInformation.GetForCurrentView();
+#pragma warning disable Uno0001 // It works on all desktop systems
+        window.AppWindow.Resize(new SizeInt32(
+            (int)Math.Min(Width * scale, screen.ScreenWidthInRawPixels * MaxScreenShare),
+            (int)Math.Min(Height * scale, screen.ScreenHeightInRawPixels * MaxScreenShare)));
+#pragma warning restore Uno0001
         if (window.AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.PreferredMinimumWidth = (int)(MinWidth * scale);

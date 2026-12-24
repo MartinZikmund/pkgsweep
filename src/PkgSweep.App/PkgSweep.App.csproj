@@ -11,16 +11,25 @@
     <UnoFeatures>SkiaRenderer</UnoFeatures>
     <!-- Hot Reload works without it, and its overlay covers the app -->
     <UnoDisableHotDesign>true</UnoDisableHotDesign>
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
     <ApplicationTitle>pkgsweep</ApplicationTitle>
     <ApplicationId>io.github.martinzikmund.pkgsweep.app</ApplicationId>
     <ApplicationPublisher>Martin Zikmund</ApplicationPublisher>
     <Description>Cleans NuGet and npm caches without deleting the packages your projects still need.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <UnoIcon Include="..\..\assets\logo.svg" />
+    <!-- The same as assets/logo.svg, but the macOS app only gets an icon with this name -->
+    <UnoIcon Include="Assets\icon.svg" />
     <Content Include="..\..\assets\logo-48.png" Link="Assets\logo.png" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PkgSweep.App.ViewModels\PkgSweep.App.ViewModels.csproj" />
   </ItemGroup>
+  <!-- 120 MB of debug symbols for native libraries -->
+  <Target Name="ExcludeSymbolsFromPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>
