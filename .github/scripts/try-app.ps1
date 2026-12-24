@@ -79,10 +79,9 @@ try {
     # The window class of all system dialogs
     Wait-Until 'folder dialog' { [Native]::FindWindow('#32770', [NullString]::Value) -ne 0 } | Out-Null
     Wait-Until 'folder dialog closed' {
-        # Again and again, because it ignores this while it's still opening
-        $dialog = [Native]::FindWindow('#32770', [NullString]::Value)
-        [void] [Native]::PostMessage($dialog, 0x10, 0, 0)
-        $dialog -eq 0
+        # Until the app has its answer: the first time, Windows closes this window and opens another one
+        [void] [Native]::PostMessage([Native]::FindWindow('#32770', [NullString]::Value), 0x10, 0, 0)
+        $job.State -in 'Completed', 'Failed'
     } | Out-Null
     Receive-Job $job -Wait
     Save-Screenshot 2-projects
